@@ -33,7 +33,7 @@ final class StereoFIFO {
     }
     func summary()->String {
         lock.lock();defer{lock.unlock()}
-        return "Cola \((head-tail)/48) ms · cortes \(underruns) · ajustes \(trims)"
+        return "Queue \((head-tail)/48) ms · underruns \(underruns) · trims \(trims)"
     }
 }
 

@@ -16,14 +16,14 @@ import WebRTC
     init(){auth.bootstrap()}
     func refresh(){
         probe?.cancel()
-        note="Buscando consolas…"
+        note="Looking for consoles…"
         probe=Task {
             do {
                 let t=try await auth.streamToken(cloud:false)
                 let list=try await ConsoleAPI.homeServers(baseURL:auth.baseURL(cloud:false,token:t),gsToken:t.gsToken)
                 try Task.checkCancellation()
                 consoles=list;selection=list.first?.id ?? ""
-                note=list.isEmpty ? "Sin consolas. Comprueba las funciones remotas de la Xbox.":""
+                note=list.isEmpty ? "No consoles found. Check Remote Features on your Xbox.":""
             }catch{if !Task.isCancelled {note=error.localizedDescription}}
         }
     }
@@ -38,7 +38,7 @@ import WebRTC
     func play(_ p:Player){
         guard let console=consoles.first(where:{$0.id==selection}),auth.state == .signedIn else{return}
         p.stop()
-        guard p.screen.queue != nil else{p.state="Se necesita Metal";return}
+        guard p.screen.queue != nil else{p.state="Metal required";return}
         let settings=AppSettings.shared
         settings.controllerOnConsole = !padOnMac
         settings.quality=quality
@@ -66,10 +66,10 @@ import WebRTC
         live.$phase.receive(on:DispatchQueue.main).sink { [weak p] phase in
             guard let p,p.token==id else{return}
             switch phase {
-            case .starting: p.state="Iniciando sesión de juego…"
-            case .connecting: p.state="Negociando WebRTC…"
-            case .provisioning: p.state="Preparando la Xbox…"
-            case .queued: p.state="Esperando a la consola…"
+            case .starting: p.state="Starting Remote Play…"
+            case .connecting: p.state="Negotiating WebRTC…"
+            case .provisioning: p.state="Preparing Xbox…"
+            case .queued: p.state="Waiting for console…"
             case .streaming: p.state="XBOX · WEBRTC"
             case .failed(let msg),.ended(let msg,_): p.stop();p.state=msg
             }
@@ -94,40 +94,40 @@ struct NativePanel:View {
                 HStack {
                     Text(client.network).monospacedDigit()
                     Spacer()
-                    Button("Solicitar imagen clave"){session.requestKeyframe()}
-                    Button("Desconectar"){p.stop()}
+                    Button("Request keyframe"){session.requestKeyframe()}
+                    Button("Disconnect"){p.stop()}
                 }
                 XboxDialog(session:session)
             } else {
                 switch auth.state {
                 case .signedOut,.checking:
                     HStack {
-                        Text("Cliente no oficial · Sesión temporal en este Mac").foregroundStyle(.secondary)
+                        Text("Unofficial client · Temporary session on this Mac").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Iniciar sesión con Microsoft"){auth.startSignIn()}.buttonStyle(.borderedProminent)
+                        Button("Sign in with Microsoft"){auth.startSignIn()}.buttonStyle(.borderedProminent)
                     }
                 case .awaitingCode(let code,let url):
                     HStack {
-                        Text("Código de Microsoft").foregroundStyle(.secondary)
+                        Text("Microsoft code").foregroundStyle(.secondary)
                         Text(code).font(.title2.monospaced()).textSelection(.enabled)
-                        Button("Abrir Microsoft"){auth.openVerificationPage(url)}
-                        Button("Cancelar"){client.logout()}
+                        Button("Open Microsoft"){auth.openVerificationPage(url)}
+                        Button("Cancel"){client.logout()}
                     }
-                case .signingIn: HStack {Text("Conectando con Xbox…");Button("Cancelar"){client.logout()}}
-                case .failed(let error): HStack{Text(error).lineLimit(3);Button("Volver"){client.logout()}}
+                case .signingIn: HStack {Text("Connecting to Xbox…");Button("Cancel"){client.logout()}}
+                case .failed(let error): HStack{Text(error).lineLimit(3);Button("Back"){client.logout()}}
                 case .signedIn:
                     HStack {
                         Picker("Xbox",selection:$client.selection){
-                            if client.consoles.isEmpty {Text("Sin consola").tag("")}
+                            if client.consoles.isEmpty {Text("No console").tag("")}
                             ForEach(client.consoles){x in Text(x.name+" · "+x.powerLabel).tag(x.id)}
                         }.frame(maxWidth:240)
                         Button {client.refresh()} label:{Image(systemName:"arrow.clockwise")}
-                        Picker("Mando",selection:$client.padOnMac){Text("Xbox").tag(false);Text("Mac").tag(true)}.frame(width:145)
-                        Picker("Vídeo",selection:$client.quality){
+                        Picker("Controller",selection:$client.padOnMac){Text("Xbox").tag(false);Text("Mac").tag(true)}.frame(width:145)
+                        Picker("Video",selection:$client.quality){
                             ForEach([StreamQuality.p720HQ,.p1080,.p1080HQ]){q in Text(q.label).tag(q)}
                         }.frame(width:155)
-                        Button("Jugar"){client.play(p)}.disabled(client.selection.isEmpty || p.testing).buttonStyle(.borderedProminent)
-                        Button("Cerrar sesión"){client.logout()}
+                        Button("Play"){client.play(p)}.disabled(client.selection.isEmpty || p.testing).buttonStyle(.borderedProminent)
+                        Button("Sign out"){client.logout()}
                     }
                     if !client.note.isEmpty {Text(client.note).lineLimit(2)}
                 }

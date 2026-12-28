@@ -128,7 +128,7 @@ func checkRTC(){
     }
     precondition(sink.received==4 && sink.skipped==3 && CVPixelBufferGetWidth(sink.latest!)==1280)
     precondition(AppVideoDecoderFactory().supportedCodecs().contains{$0.name.uppercased()=="H264"})
-    print("OK · WebRTC M157 · H264 · 4 fotogramas NV12 de 720p entregados al receptor")
+    print("OK · WebRTC M157 · H264 · 4 NV12 frames delivered at 720p")
 }
 
 func checkNegotiation() {
@@ -140,7 +140,7 @@ func checkNegotiation() {
             let ok=["m=video","h264/90000","m=audio","opus/48000","m=application"].allSatisfy{text.contains($0)}
             DispatchQueue.main.async{
                 client.close()
-                print(ok ? "OK · Oferta local WebRTC con H.264, Opus y canales de datos":"Error en oferta local")
+                print(ok ? "OK · Local WebRTC offer with H.264, Opus and data channels":"Local offer failed")
                 exit(ok ? 0:1)
             }
         }

@@ -7,14 +7,14 @@ mkdir -p dist
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 ./build.sh
-mkdir "$stage/$name"
-cp -RX "Capture Gaming.app" Instalar.command LEEME.txt "$stage/$name/"
-ditto --norsrc -c -k --keepParent "$stage/$name" "dist/$name.zip"
-ditto -x -k "dist/$name.zip" "$stage/check"
-HOME="$stage/test" "$stage/check/$name/Instalar.command" --solo-copiar
-app="$stage/test/Downloads/Projects/$name/Capture Gaming.app"
+ditto --norsrc -c -k --keepParent "Capture Gaming.app" "$stage/$name.zip"
+unzip -Z1 "$stage/$name.zip" | awk 'index($0,"Capture Gaming.app/")!=1 {exit 1}'
+ditto -x -k "$stage/$name.zip" "$stage/check"
+app="$stage/check/Capture Gaming.app"
 codesign --verify --deep --strict "$app"
+test -s "$app/Contents/Resources/AppIcon.icns"
 "$app/Contents/MacOS/CaptureGaming" --test
 "$app/Contents/MacOS/CaptureGaming" --rtc-test
+mv "$stage/$name.zip" "dist/$name.zip"
 cd dist
 shasum -a 256 "$name.zip" > "$name.zip.sha256"

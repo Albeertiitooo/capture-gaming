@@ -40,15 +40,15 @@ final class Remote:NSObject,SCStreamOutput,SCStreamDelegate,SCContentSharingPick
         }
     }
     func contentSharingPicker(_ picker:SCContentSharingPicker,didCancelFor stream:SCStream?){
-        failed("Selección cancelada")
+        failed("Selection cancelled")
     }
     func contentSharingPickerStartDidFailWithError(_ error:Error){
-        failed("Selector · "+error.localizedDescription)
+        failed("Window picker · "+error.localizedDescription)
     }
     func contentSharingPicker(_ picker:SCContentSharingPicker,didUpdateWith filter:SCContentFilter,for stream:SCStream?){
         DispatchQueue.main.async { [weak self] in
             guard let self,self.open,self.stream==nil else{return}
-            guard filter.style == .window else{self.failed("Selecciona solo la ventana del juego");return}
+            guard filter.style == .window else{self.failed("Select only the game window");return}
             let c=SCStreamConfiguration()
             c.width=1920;c.height=1080;c.preservesAspectRatio=true;c.scalesToFit=true
             c.pixelFormat=nv12;c.minimumFrameInterval=CMTime(value:1,timescale:60)
@@ -80,7 +80,7 @@ final class Remote:NSObject,SCStreamOutput,SCStreamDelegate,SCContentSharingPick
 extension Player {
     func launchClient(){
         guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.jarvansun.sunbox") else {
-            state="No se encontró Starfold. Abre Remote Play en el navegador.";return
+            state="Starfold not found. Open Remote Play in your browser.";return
         }
         NSWorkspace.shared.openApplication(at:url,configuration:.init()){ _,error in
             if let error {DispatchQueue.main.async {self.state=error.localizedDescription}}
@@ -88,9 +88,9 @@ extension Player {
     }
     func connectRemote(){
         stop()
-        guard screen.queue != nil else{state="Remote requiere Metal";return}
+        guard screen.queue != nil else{state="Window capture requires Metal";return}
         let id=token
-        state="Elige la ventana del juego en el selector de macOS"
+        state="Choose the game window in the macOS picker"
         let sink=Receiver()
         receiver=sink
         resetMotion()
@@ -98,7 +98,7 @@ extension Player {
             guard let self,self.token==id else{return}
             if !self.live {
                 self.live=true;self.clock();self.count()
-                self.sound="Audio en el cliente"
+                self.sound="Client audio"
             }
             if self.state != "REMOTE PLAY" {self.state="REMOTE PLAY"}
             self.resolution="\(CVPixelBufferGetWidth(pixel)) × \(CVPixelBufferGetHeight(pixel))"

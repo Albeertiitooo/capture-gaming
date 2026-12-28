@@ -20,20 +20,20 @@ func appleBuffer(_ attributes:[String:any Sendable],_ width:Int,_ height:Int)->C
 
 enum AppleTest {
     static func run()->String {
-        let header="Metal · "+(MTLCreateSystemDefaultDevice()?.name ?? "no disponible")
-        guard VTLowLatencyFrameInterpolationConfiguration.isSupported else{return header+" · Interpolación no compatible"}
+        let header="Metal · "+(MTLCreateSystemDefaultDevice()?.name ?? "unavailable")
+        guard VTLowLatencyFrameInterpolationConfiguration.isSupported else{return header+" · Interpolation unsupported"}
         return ([header]+[1920,1280,960].map(trial)).joined(separator:"\n")
     }
     static func trial(_ w:Int)->String{
         let h=w*9/16, tag="\(w) × \(w*9/16) · "
-        guard let c=VTLowLatencyFrameInterpolationConfiguration(frameWidth:w,frameHeight:h,numberOfInterpolatedFrames:1) else{return tag+"Configuración rechazada"}
+        guard let c=VTLowLatencyFrameInterpolationConfiguration(frameWidth:w,frameHeight:h,numberOfInterpolatedFrames:1) else{return tag+"Configuration rejected"}
         let vt=VTFrameProcessor()
-        do{try vt.startSession(configuration:c)}catch{return tag+"Inicio · "+errorDetail(error)}
+        do{try vt.startSession(configuration:c)}catch{return tag+"Startup · "+errorDetail(error)}
         defer {vt.endSession()}
         var frames=[VTFrameProcessorFrame]()
         for i in 0...2 {
             guard let p=appleBuffer(i==1 ? c.destinationPixelBufferAttributes:c.sourcePixelBufferAttributes,w,h),
-                  CVPixelBufferLockBaseAddress(p,[])==kCVReturnSuccess else{return tag+"Asignación fallida"}
+                  CVPixelBufferLockBaseAddress(p,[])==kCVReturnSuccess else{return tag+"Allocation failed"}
             for k in 0...1 {
                 let stride=CVPixelBufferGetBytesPerRowOfPlane(p,k)
                 if let ptr=CVPixelBufferGetBaseAddressOfPlane(p,k) {
@@ -44,23 +44,23 @@ enum AppleTest {
                 }
             }
             CVPixelBufferUnlockBaseAddress(p,[])
-            guard let f=VTFrameProcessorFrame(buffer:p,presentationTimeStamp:CMTime(value:Int64(i),timescale:60)) else{return tag+"Fotograma inválido"}
+            guard let f=VTFrameProcessorFrame(buffer:p,presentationTimeStamp:CMTime(value:Int64(i),timescale:60)) else{return tag+"Invalid frame"}
             frames.append(f)
         }
-        guard let req=VTLowLatencyFrameInterpolationParameters(sourceFrame:frames[2],previousFrame:frames[0],interpolationPhase:[0.5],destinationFrames:[frames[1]]) else{return tag+"Parámetros rechazados"}
+        guard let req=VTLowLatencyFrameInterpolationParameters(sourceFrame:frames[2],previousFrame:frames[0],interpolationPhase:[0.5],destinationFrames:[frames[1]]) else{return tag+"Parameters rejected"}
         final class Result {var failure:String?}
         let result=Result(), sem=DispatchSemaphore(value:0)
         vt.process(parameters:req){ _,err in
             result.failure=err.map(errorDetail)
             sem.signal()
         }
-        guard sem.wait(timeout:.now()+8) == .success else{return tag+"Tiempo de espera agotado"}
-        if let message=result.failure{return tag+"Proceso · "+message}
+        guard sem.wait(timeout:.now()+8) == .success else{return tag+"Timed out"}
+        if let message=result.failure{return tag+"Processing · "+message}
         let out=frames[1].buffer
-        guard CVPixelBufferLockBaseAddress(out,.readOnly)==0 else{return tag+"Salida no legible"}
+        guard CVPixelBufferLockBaseAddress(out,.readOnly)==0 else{return tag+"Unreadable output"}
         defer{CVPixelBufferUnlockBaseAddress(out,.readOnly)}
-        guard let luma=CVPixelBufferGetBaseAddressOfPlane(out,0) else{return tag+"Sin luminancia"}
+        guard let luma=CVPixelBufferGetBaseAddressOfPlane(out,0) else{return tag+"Missing luma plane"}
         let row=luma.advanced(by:(h/2)*CVPixelBufferGetBytesPerRowOfPlane(out,0)).assumingMemoryBound(to:UInt8.self)
-        return tag+(Int(row[3*w/8])-Int(row[w/8])>50 ? "Fotograma generado y verificado":"Salida inesperada")
+        return tag+(Int(row[3*w/8])-Int(row[w/8])>50 ? "Frame generated and verified":"Unexpected output")
     }
 }

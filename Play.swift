@@ -175,7 +175,7 @@ final class Player:NSObject,ObservableObject {
     func testApple(){
         stop()
         testing=true
-        appleStatus="Probando VideoToolbox…"
+        appleStatus="Testing VideoToolbox…"
         DispatchQueue.global(qos:.userInitiated).async {
             let result=AppleTest.run()
             DispatchQueue.main.async {self.appleStatus=result;self.testing=false}
@@ -191,7 +191,7 @@ final class Player:NSObject,ObservableObject {
     @Published var copied=false
     var history=[String]()
     func report(){
-        let heading=["Capture Gaming 0.4",appleStatus,engine,ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Señal sintética":(route==1 ? "WebRTC":remoteMode ? "Ventana":"USB"),smooth ? "30 → 60":"Directo","Nitidez \(Int(sharp*100)) %",buffer==0 ? "Audio del sistema":"Búfer de audio \(buffer) ms",motion?.reason ?? "",sound,"Últimas muestras, a intervalos de un segundo"]
+        let heading=["Capture Gaming 0.4.1",appleStatus,engine,ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Test signal":(route==1 ? "WebRTC":remoteMode ? "Window":"USB"),smooth ? "30 → 60":"Direct","Sharpness \(Int(sharp*100)) %",buffer==0 ? "System audio":"Audio buffer \(buffer) ms",motion?.reason ?? "",sound,"Recent samples at one-second intervals"]
         let clipboard=NSPasteboard.general
         clipboard.clearContents()
         clipboard.setString((heading+history).joined(separator:"\n"),forType:.string)
@@ -237,7 +237,7 @@ final class Player:NSObject,ObservableObject {
     @Published var inputs:[AVCaptureDevice] = []
     @Published var video = ""
     @Published var audio = ""
-    @Published var state = "Elige la capturadora o prueba la pantalla"
+    @Published var state = "Select a capture device or run the video test"
     @Published var sound = ""
     @Published var stats = ""
     @Published var live = false
@@ -272,7 +272,7 @@ final class Player:NSObject,ObservableObject {
         monitor?.volume = 0
         monitor = nil; receiver = nil
         live = false; demo = false; sound = ""; stats = ""; resolution = ""
-        state = "Elige la capturadora o prueba la pantalla"
+        state = "Select a capture device or run the video test"
         worker.async { [self] in sessions.forEach{$0.stopRunning()}; sessions.removeAll() }
     }
     func count(){
@@ -284,25 +284,25 @@ final class Player:NSObject,ObservableObject {
             let elapsed=now-last
             let rate=Int((Double(self.screen.shown)/elapsed).rounded())
             let visible=Int((Double(self.screen.displayed)/elapsed).rounded())
-            let presentation=visible==0 && rate>0 ? "presentación sin datos":"\(visible) fps visibles"
+            let presentation=visible==0 && rate>0 ? "presentation data unavailable":"\(visible) fps presented"
             let incoming=Int((Double(self.countIn)/elapsed).rounded())
             self.screen.shown=0;self.screen.displayed=0;self.countIn=0;last=now
             var lost=0
             if let r=self.receiver {r.lock.lock();lost=r.skipped;r.lock.unlock()}
-            let mode=self.motion.map{$0.failure.isEmpty ? "\($0.detail) · \($0.created) generados · \($0.missed) omitidos":"Directo · "+$0.failure} ?? "Directo"
+            let mode=self.motion.map{$0.failure.isEmpty ? "\($0.detail) · \($0.created) generated · \($0.missed) skipped":"Direct · "+$0.failure} ?? "Direct"
             let path=self.screen.queue==nil ? "CPU":self.screen.path
             self.stats="\(self.resolution)   ·   \(presentation)   ·   \(path)"
-            self.details="\(incoming) fps de entrada · \(rate) enviados · \(lost) descartes · GPU "+String(format:"%.2f",self.screen.gpuMS)+" ms · "+mode
+            self.details="\(incoming) fps in · \(rate) submitted · \(lost) dropped · GPU "+String(format:"%.2f",self.screen.gpuMS)+" ms · "+mode
             if let custom=self.custom {self.sound=custom.fifo.summary()}
             self.history.append(self.stats+" · "+self.details)
             if self.history.count>30 {self.history.removeFirst()}
-            if !self.demo && incoming==0 {self.state=self.route==1 ? "Esperando vídeo de la Xbox":self.remoteMode ? "Ventana sin cambios o en pausa":"Sin fotogramas · Comprueba HDMI y USB"}
+            if !self.demo && incoming==0 {self.state=self.route==1 ? "Waiting for Xbox video":self.remoteMode ? "Window paused or unchanged":"No frames · Check HDMI and USB"}
         }
         if let meters {RunLoop.main.add(meters,forMode:.common)}
     }
     func test(){
         stop();demo=true;live=true
-        state="Prueba de movimiento";resolution="1920 × 1080"
+        state="Motion test";resolution="1920 × 1080"
         signal=TestSignal();resetMotion();clock();count()
     }
     func start(){
@@ -313,15 +313,15 @@ final class Player:NSObject,ObservableObject {
         let id = token
         let latency=buffer
         resetMotion()
-        state = "Conectando…"
+        state = "Connecting…"
         Task { @MainActor [self] in
             let granted = await AVCaptureDevice.requestAccess(for:.video)
             guard id == token else{return}
-            guard granted else{state = "Activa Cámara en Ajustes del Sistema → Privacidad y seguridad";return}
+            guard granted else{state = "Allow Camera access in System Settings → Privacy & Security";return}
             var allowed = false
             if mic != nil {allowed = await AVCaptureDevice.requestAccess(for:.audio)}
             guard id == token else{return}
-            if mic != nil && !allowed {sound = "Sin permiso de micrófono"}
+            if mic != nil && !allowed {sound = "Microphone access denied"}
             let r = Receiver()
             receiver = r
             r.deliver = { [weak self] pixel,time in
@@ -356,7 +356,7 @@ final class Player:NSObject,ObservableObject {
                     sessions.append(session)
                     DispatchQueue.main.async {if self.token==id {self.clock();self.count()}}
                 } catch {
-                    DispatchQueue.main.async {if self.token==id {self.state = "Vídeo · "+error.localizedDescription}}
+                    DispatchQueue.main.async {if self.token==id {self.state = "Video · "+error.localizedDescription}}
                     return
                 }
                 guard let source else{return}
@@ -399,68 +399,68 @@ struct Home:View {
                 Image(systemName:"play.rectangle.fill").foregroundStyle(accent).font(.title2)
                 Text("CAPTURE GAMING").font(.headline).tracking(2)
                 Spacer()
-                Button {p.extra.toggle()} label:{Label("Ajustes",systemImage:"slider.horizontal.3")}
-                Button("Prueba de imagen"){p.test()}.disabled(p.testing)
-                Button("Probar sonido"){NSSound(named:"Pop")?.play()}.disabled(p.live && !p.demo)
+                Button {p.extra.toggle()} label:{Label("Settings",systemImage:"slider.horizontal.3")}
+                Button("Test video"){p.test()}.disabled(p.testing)
+                Button("Test sound"){NSSound(named:"Pop")?.play()}.disabled(p.live && !p.demo)
                 Button {NSApp.keyWindow?.toggleFullScreen(nil)} label:{Image(systemName:"arrow.up.left.and.arrow.down.right")}
-                if p.live {Button("Ocultar ⌘K"){clean=true}}
+                if p.live {Button("Hide ⌘K"){clean=true}}
             }
             HStack {
                 Picker("",selection:$p.route){
                     Text("USB").tag(0)
-                    Text("Xbox nativa").tag(1)
-                    Text("Ventana").tag(2)
+                    Text("Native Xbox").tag(1)
+                    Text("Window").tag(2)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:266)
                 if p.route==1 { Spacer();Text("Xbox Remote Play · Beta").foregroundStyle(.secondary) } else if p.remoteMode {
-                    Button("Abrir Starfold"){p.launchClient()}
+                    Button("Open Starfold"){p.launchClient()}
                     Spacer()
-                    Button("Elegir ventana"){p.connectRemote()}.buttonStyle(.borderedProminent).disabled(p.testing)
+                    Button("Choose window"){p.connectRemote()}.buttonStyle(.borderedProminent).disabled(p.testing)
                 } else {
-                Picker("Vídeo",selection:$p.video){
-                    Text("Sin entrada").tag("")
+                Picker("Video",selection:$p.video){
+                    Text("No input").tag("")
                     ForEach(p.cameras,id:\.uniqueID){Text($0.localizedName).tag($0.uniqueID)}
                 }
                 Picker("Audio",selection:$p.audio){
-                    Text("Sin sonido").tag("")
+                    Text("No audio").tag("")
                     ForEach(p.inputs,id:\.uniqueID){Text($0.localizedName).tag($0.uniqueID)}
                 }
-                Button {p.refresh()} label:{Image(systemName:"arrow.clockwise")}.help("Actualizar dispositivos")
-                Button("Conectar"){p.start()}.buttonStyle(.borderedProminent).disabled(p.video.isEmpty || p.testing)
+                Button {p.refresh()} label:{Image(systemName:"arrow.clockwise")}.help("Refresh devices")
+                Button("Connect"){p.start()}.buttonStyle(.borderedProminent).disabled(p.video.isEmpty || p.testing)
                 }
-                Button("Parar"){p.stop()}
+                Button("Stop"){p.stop()}
             }
             if p.route==1 { NativePanel(client:xbox,auth:xbox.auth,p:p) }
             if p.extra {
                 HStack {
-                    Picker("Interpolación",selection:$p.engine){
+                    Picker("Interpolation",selection:$p.engine){
                         ForEach(["Auto","Apple","Metal"],id:\.self){Text($0)}
                     }.pickerStyle(.segmented).frame(width:335)
-                    Button("Probar Apple"){p.testApple()}.disabled(p.testing || p.live || p.remote != nil).help("Con la imagen parada, prueba el motor de Apple sin usar Metal como alternativa")
+                    Button("Test Apple"){p.testApple()}.disabled(p.testing || p.live || p.remote != nil).help("Stop playback to test Apple interpolation without Metal fallback")
                     Spacer()
-                    Text("⌘I   Directo / 30 → 60").font(.caption).foregroundStyle(.secondary)
+                    Text("⌘I   Direct / 30 → 60").font(.caption).foregroundStyle(.secondary)
                 }
                 if !p.appleStatus.isEmpty && !p.live {
                     Text(p.appleStatus).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                 }
                 HStack(spacing:16) {
-                    Picker("Imagen",selection:$p.smooth){
-                        Text("Directo").tag(false)
+                    Picker("Picture",selection:$p.smooth){
+                        Text("Direct").tag(false)
                         Text("30 → 60").tag(true)
                     }.pickerStyle(.segmented).frame(width:240)
  
-                    Text("Nitidez").foregroundStyle(.secondary)
+                    Text("Sharpness").foregroundStyle(.secondary)
                     Slider(value:$p.sharp,in:0...1).frame(width:96)
                     Text("\(Int(p.sharp*100)) %").monospacedDigit().frame(width:48)
                     Spacer()
-                    Button {p.report()} label:{Image(systemName:p.copied ? "checkmark":"doc.on.doc")}.help("Copiar diagnóstico · Últimos 30 segundos")
-                    Picker("Audio USB",selection:$p.buffer){
-                        Text("Sistema").tag(0)
+                    Button {p.report()} label:{Image(systemName:p.copied ? "checkmark":"doc.on.doc")}.help("Copy diagnostics · Last 30 seconds")
+                    Picker("USB audio",selection:$p.buffer){
+                        Text("System").tag(0)
                         Text("12 ms").tag(12)
                         Text("24 ms").tag(24)
                         Text("48 ms").tag(48)
                     }.frame(width:190).disabled(p.remoteMode || (p.live && !p.demo))
                 }
-                Text(p.smooth ? "Experimental para juegos a 30 fps. Añade retardo y puede deformar el movimiento.":(p.route==1 ? "Audio del sistema · El mando se elige antes de conectar.":p.remoteMode ? "El sonido y el mando siguen en el cliente de Remote Play.":"El búfer de audio se aplica al conectar. Para cambiarlo, pulsa Parar.")).font(.caption).foregroundStyle(.secondary)
+                Text(p.smooth ? "For 30 fps games. Interpolation adds latency and can cause motion artifacts.":(p.route==1 ? "System audio · Select your controller before connecting.":p.remoteMode ? "The Remote Play client handles audio and controls.":"Audio buffering takes effect on connection. Stop playback to change it.")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(16)
     }
@@ -475,7 +475,7 @@ struct Home:View {
                     VStack(spacing:16){
                         Image(systemName:p.remoteMode ? "gamecontroller":"cable.connector").font(.system(size:44)).foregroundStyle(accent)
                         Text(p.state).font(.title3.weight(.medium))
-                        Text(p.route==1 ? "Xbox → WebRTC → Metal" : p.remoteMode ? "Inicia el juego en Starfold o en el navegador y comparte solo su ventana.":"Xbox  →  HDMI  →  MS2131  →  USB del Mac").foregroundStyle(.secondary)
+                        Text(p.route==1 ? "Xbox → WebRTC → Metal" : p.remoteMode ? "Start the game in Starfold or a browser, then share only its window.":"Xbox  →  HDMI  →  MS2131  →  Mac USB").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -486,11 +486,11 @@ struct Home:View {
                 HStack(spacing:12){
                     Circle().fill(p.live ? accent:Color.gray).frame(width:7,height:7)
                     VStack(alignment:.leading,spacing:4){
-                        Text(p.demo ? "PRUEBA":(p.live ? p.state:"EN ESPERA")).lineLimit(1)
-                        Text(p.stats.isEmpty ? "⌘K para ocultar o mostrar controles":p.stats).foregroundStyle(.secondary)
+                        Text(p.demo ? "TEST":(p.live ? p.state:"STANDBY")).lineLimit(1)
+                        Text(p.stats.isEmpty ? "⌘K to show or hide controls":p.stats).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(p.sound.isEmpty ? "Salida del Mac":p.sound).lineLimit(2)
+                    Text(p.sound.isEmpty ? "Mac output":p.sound).lineLimit(2)
                     if !p.remoteMode {Button {p.muted.toggle()} label:{Image(systemName:p.muted || p.volume==0 ? "speaker.slash":"speaker.wave.2")}.keyboardShortcut("m",modifiers:[.command,.shift])
                     Slider(value:$p.volume,in:0...1).frame(width:106)}
                 }.font(.caption.monospacedDigit()).padding(14)
@@ -530,8 +530,8 @@ func check(){
         withExtendedLifetime(pixels){}
     }
     let forced=Motion("Apple")
-    forced.switchEngine("Fallo de prueba")
-    precondition(!forced.fallback && forced.failure=="Fallo de prueba")
+    forced.switchEngine("Test failure")
+    precondition(!forced.fallback && forced.failure=="Test failure")
     let fifo=StereoFIFO(12)
     var samples=[Float](repeating:0,count:1200)
     samples[0]=0.5;samples[1] = -0.5
@@ -548,14 +548,14 @@ func check(){
         r.push(pixel!)
     }
     precondition(r.skipped==2 && CVPixelBufferGetWidth(r.latest!)==256)
-    print("OK · formatos, patrón 1080p, audio estéreo, descarte de fotogramas y selección estricta de Apple")
+    print("OK · formats, 1080p pattern, stereo audio, frame drops and Apple-only mode")
 }
 struct Play:App {
     var body:some Scene {
         Window("Capture Gaming",id:"main"){Home()}.defaultSize(width:1120,height:770)
-        .commands { CommandMenu("Vídeo"){Button("Mostrar u ocultar controles"){NotificationCenter.default.post(name:Notification.Name("ToggleControls"),object:nil)}.keyboardShortcut("k",modifiers:.command)
-            Button("Alternar Directo y 30 → 60"){NotificationCenter.default.post(name:Notification.Name("ToggleMotion"),object:nil)}.keyboardShortcut("i",modifiers:.command)
-            Button("Copiar diagnóstico"){NotificationCenter.default.post(name:Notification.Name("CopyReport"),object:nil)}.keyboardShortcut("d",modifiers:[.command,.shift])
+        .commands { CommandMenu("Video"){Button("Show or Hide Controls"){NotificationCenter.default.post(name:Notification.Name("ToggleControls"),object:nil)}.keyboardShortcut("k",modifiers:.command)
+            Button("Toggle Direct and 30 → 60"){NotificationCenter.default.post(name:Notification.Name("ToggleMotion"),object:nil)}.keyboardShortcut("i",modifiers:.command)
+            Button("Copy Diagnostics"){NotificationCenter.default.post(name:Notification.Name("CopyReport"),object:nil)}.keyboardShortcut("d",modifiers:[.command,.shift])
         } }
     }
 }

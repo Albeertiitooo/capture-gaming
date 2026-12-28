@@ -6,6 +6,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/Capture Gaming.app"
 mkdir -p "$app/Contents/"{MacOS,Frameworks,Resources}
 cp Info.plist "$app/Contents/"
+./scripts/icon.sh "$app/Contents/Resources/AppIcon.icns"
 cp -RX Licenses "$app/Contents/Resources/Licenses"
 ./scripts/webrtc.sh "$stage"
 framework="$stage/WebRTC.xcframework/macos-x86_64_arm64"

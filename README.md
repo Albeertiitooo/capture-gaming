@@ -1,53 +1,51 @@
-# Capture Gaming
+<p align="center"><img src="Assets/AppIcon.png" width="124" alt="Capture Gaming controller and play button"></p>
 
-**Xbox Remote Play y HDMI en el Mac · Apple Silicon · macOS 26 o posterior**
+<h1 align="center">Capture Gaming</h1>
+<p align="center">Play Xbox on your Mac over Remote Play or an HDMI capture device.</p>
+<p align="center"><strong>Apple Silicon · macOS 26+ · Beta</strong></p>
+<p align="center"><a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest/download/CaptureGaming.zip"><strong>Download Capture Gaming for Mac</strong></a> · <a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest">Release notes</a> · <a href="docs/guide.md">User guide</a></p>
 
-[Descargar la última versión](https://github.com/Albeertiitooo/capture-gaming/releases/latest) · [Guía de uso](LEEME.txt) · [Cambios de la versión 0.4](docs/v0.4.md)
+## Install or update
 
-Capture Gaming muestra la imagen de tu consola en el Mac y permite comparar el vídeo directo con la interpolación de movimiento. La versión 0.4 incorpora un cliente Xbox experimental que recibe el vídeo por WebRTC sin capturar otra ventana.
+1. Download **CaptureGaming.zip** from the link above while signed into GitHub.
+2. Double-click the ZIP in Finder. It contains only **Capture Gaming.app**.
+3. Quit any running copy. Drag the app into **Applications** and open it. For updates, replace your previous copy when ready.
 
-## Instalación
+You can also run the app directly from Finder. No installer or Terminal command is required. GitHub's automatic **Source code** downloads are for developers.
 
-1. En **Releases**, abre la versión más reciente y descarga el ZIP de **Assets** que empieza por `CaptureGaming-`. Los archivos automáticos *Source code* solo contienen fuentes.
-2. Descomprime el ZIP y cierra las versiones anteriores.
-3. Ejecuta `Instalar.command` o abre `Capture Gaming.app` desde la carpeta descomprimida. El instalador crea una carpeta por versión en `~/Downloads/Projects` y conserva las anteriores.
+### If macOS cannot verify the developer
 
-La app lleva firma local y no está notarizada por Apple. Si prefieres compilarla en tu Mac, sigue las instrucciones de desarrollo. El archivo `.sha256` permite comprobar la integridad del ZIP.
+This beta is signed locally and has not been notarized by Apple. Only continue if you trust this private release and have verified the download.
 
-## Elige la entrada
+1. Try to open **Capture Gaming** once, then dismiss the warning.
+2. Open **System Settings → Privacy & Security** and scroll to **Security**.
+3. Find the warning for **Capture Gaming**, click **Open Anyway**, authenticate if prompted and confirm **Open**.
 
-| Entrada | Cómo se conecta | Mando y audio |
+This creates an exception for the app. Leave your Mac's global security settings enabled. If macOS reports malware, damage or a modified app, stop and check the download instead. If the button is unavailable, see [Apple's instructions](https://support.apple.com/en-us/102445).
+
+For an optional integrity check, compare the output of the following command with the SHA-256 printed in the release notes. Adjust the path if you saved the ZIP elsewhere.
+
+```bash
+shasum -a 256 ~/Downloads/CaptureGaming.zip
+```
+
+## Choose a source
+
+| Source | Video | Controller and sound |
 | --- | --- | --- |
-| Xbox nativa | Inicio de sesión en Microsoft, selección de consola y WebRTC | Mando en Xbox o Mac. Sonido en la salida de macOS |
-| USB | HDMI a MS2131 y USB al Mac | Mando en Xbox. Selecciona también la entrada USB de audio |
-| Ventana | Selección de una ventana mediante ScreenCaptureKit | El cliente de origen gestiona mando y sonido |
+| **Native Xbox** | Sign into Microsoft and select your console. Video is received through WebRTC. | Choose a controller paired with the console or the Mac. Sound follows macOS. |
+| **USB** | Connect the console's HDMI output to your capture device and its USB cable to the Mac. | Keep the controller paired with Xbox. Select the capture device's USB audio input. |
+| **Window** | Share a single game window from Starfold or a browser. | The original client handles both. |
 
-Para la primera prueba nativa activa las funciones remotas de la Xbox y utiliza la misma red. Selecciona **Xbox nativa**, inicia sesión en Microsoft y elige **1080p HQ**. El botón **Jugar** puede despertar la consola. Si la imagen se corta, prueba **720p HQ**.
+Start with **Direct** for the lowest processing delay. Use **⌘I** to try interpolation on games running at 30 fps. **⌘K** hides or restores the controls.
 
-## Imagen y controles
+## Tested and pending
 
-Empieza en **Directo**. Activa **30 → 60** solo cuando el juego produzca unas 30 imágenes distintas por segundo. El modo puede añadir retraso y deformar texto u objetos en movimiento. Si la señal llega a 60 Hz, toma aproximadamente una de cada dos muestras sin comprobar si son duplicadas.
+Local tests cover synthetic video, stereo buffering, delivery of WebRTC frames, a local H.264 and Opus offer, and the packaged app's signature. A real Xbox session, USB audio and video on the MS2131, window sharing and end-to-end delay still need hardware testing. Apple interpolation remains experimental.
 
-| Atajo | Acción |
-| --- | --- |
-| ⌘ K | Mostrar u ocultar controles |
-| ⌘ I | Comparar Directo y 30 → 60 |
-| ⇧ ⌘ D | Copiar el diagnóstico local |
-| ⇧ ⌘ M | Silenciar la captura USB |
+## Development
 
-**Auto** intenta VideoToolbox y recurre a Flujo Metal si falla. **Apple** permite aislar el fallo. Con la imagen parada, usa **Ajustes → Probar Apple**. El tiempo de GPU y el RTT de red no miden el retardo completo desde el mando a la pantalla.
-
-## Estado de las pruebas
-
-La compilación local valida el receptor con vídeo sintético, el búfer estéreo y la creación de una oferta WebRTC con H.264, Opus y canales de datos. Quedan pendientes el inicio de sesión y la partida en una Xbox real, el audio por MS2131, la captura de ventana y la medición comparativa con OBS. No se ha confirmado la interpolación de Apple en este equipo.
-
-## Privacidad
-
-Cliente independiente sin afiliación con Microsoft. Completa el acceso únicamente en Microsoft. La sesión nativa conserva los tokens en memoria. Nunca incluyas códigos, tokens, diagnósticos sin revisar o capturas de la cuenta en commits. USB solicita cámara y, si usas audio, micrófono. La entrada de ventana comparte únicamente la ventana elegida.
-
-## Desarrollo
-
-Se necesitan Apple Silicon, macOS 26 o posterior y las herramientas de línea de comandos de Apple con Swift y SDK de macOS 26 o posterior.
+Use an Apple Silicon Mac with macOS 26 or newer, Swift and the macOS 26 SDK or newer. The first build downloads WebRTC M157 and verifies the archive against the pinned SHA-256.
 
 ```bash
 git clone https://github.com/Albeertiitooo/capture-gaming.git
@@ -56,17 +54,16 @@ cd capture-gaming
 open "Capture Gaming.app"
 ```
 
-El primer build descarga WebRTC M157 y comprueba su SHA-256. Para crear y probar el ZIP local ejecuta `./scripts/package.sh`. Los artefactos quedan en `dist/`.
+Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. To publish, update the version and build number in `Info.plist`, add `docs/vX.Y.Z.md`, commit on `main` and run `./scripts/publish.sh` with GitHub CLI authenticated. The script checks repository privacy, pushes the commit and tag, and publishes **CaptureGaming.zip**. A commit alone does not publish an app.
 
-Los cambios van en commits de `main`. Para distribuir una actualización, cambia ambos números de versión en `Info.plist`, añade las notas en `docs/vX.Y.md`, confirma los cambios y ejecuta `./scripts/publish.sh` con GitHub CLI autenticada. El script comprueba la cuenta y la privacidad, genera la etiqueta, compila, prueba y publica el ZIP. Un commit por sí solo no genera un binario.
-
-| Código | Responsabilidad |
+| Files | Role |
 | --- | --- |
-| `Play.swift`, `Audio.swift` | Interfaz, captura y monitorización |
-| `Native.swift`, `Bridge.swift`, `Core/` | Sesión Xbox y entrega de vídeo WebRTC |
-| `Remote.swift` | Captura de ventana |
-| `Video.swift`, `Motion.swift`, `Flow.swift`, `AppleTest.swift` | Renderizado, interpolación y diagnóstico |
+| `Play.swift`, `Audio.swift` | Controls, USB capture and audio monitoring |
+| `Native.swift`, `Bridge.swift`, `Core/` | Xbox session, controller and WebRTC video delivery |
+| `Remote.swift` | ScreenCaptureKit window selection |
+| `Video.swift`, `Motion.swift`, `Flow.swift`, `AppleTest.swift` | Metal rendering, interpolation and diagnostics |
+| `Assets/AppIcon.png`, `scripts/icon.sh`, `scripts/PackIcon.swift` | App artwork and standard macOS icon sizes |
 
-## Créditos
+## Credits
 
-Adaptaciones de [iGreenLight](https://github.com/andreencar/iGreenLight/tree/4ce8d13197eafbbc1e4caa9951bd72b62f96748e) y Greenlight bajo MIT. WebRTC procede de [stasel/WebRTC 157.0.0](https://github.com/stasel/WebRTC/releases/tag/157.0.0). Se conservan las [licencias y avisos](Licenses/).
+Unofficial client. Capture Gaming is independent of Microsoft and Xbox. The native client adapts [iGreenLight](https://github.com/andreencar/iGreenLight/tree/4ce8d13197eafbbc1e4caa9951bd72b62f96748e) and Greenlight under MIT. WebRTC comes from [stasel/WebRTC 157.0.0](https://github.com/stasel/WebRTC/releases/tag/157.0.0). See [third-party notices](Licenses/).
