@@ -23,11 +23,23 @@ This beta is signed locally and has not been notarized by Apple. Only continue i
 
 This creates an exception for the app. Leave your Mac's global security settings enabled. If macOS reports malware, damage or a modified app, stop and check the download instead. If the button is unavailable, see [Apple's instructions](https://support.apple.com/en-us/102445).
 
-For an optional integrity check, compare the output of the following command with the SHA-256 printed in the release notes. Adjust the path if you saved the ZIP elsewhere.
+### Verify the download
+
+Compare the output of the following command with the SHA-256 printed in the release notes. Adjust the path if you saved the ZIP elsewhere.
 
 ```bash
 shasum -a 256 ~/Downloads/CaptureGaming.zip
 ```
+
+### Terminal alternative for a verified copy
+
+If you see **“Capture Gaming” Not Opened** because Apple cannot verify the app, try **Open Anyway** first. If you prefer Terminal, first confirm that the ZIP matches the release SHA-256 and that you moved the app to **Applications**. Then run the following command and reopen the app in Finder.
+
+```bash
+xattr -d com.apple.quarantine "/Applications/Capture Gaming.app"
+```
+
+This removes the quarantine flag from this copy of Capture Gaming only. It skips the download warning for this app. It does not scan the app or change Gatekeeper settings system-wide. If you see a malware or damage warning, the checksum differs, or the command fails, stop. Do not retry with `sudo`.
 
 ## Choose a source
 
