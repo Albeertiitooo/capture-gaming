@@ -1,0 +1,151 @@
+CAPTURE GAMING 0.4 BETA   /   XBOX NATIVA
+Mac con Apple Silicon · macOS 26 o posterior · Firma local, sin notarización
+
+Cierra otras versiones antes de abrir Capture Gaming.app. Instalar.command
+copia el proyecto a ~/Downloads/Projects/CaptureGaming-0.4 y abre la aplicación.
+Puedes también arrastrar la carpeta completa a Projects. No sustituye la 0.2.
+Para recompilar, descarga el código del repositorio y ejecuta ./build.sh con SDK
+de macOS 26 o posterior. El script verifica la descarga de WebRTC M157.
+
+Primera prueba
+1. Activa las funciones remotas en la Xbox. Empieza en la misma red.
+2. Elige Xbox nativa e Iniciar sesión con Microsoft. Abre Microsoft desde la
+   app y completa tú el acceso con el código que acaba de mostrar la app.
+   Comprueba la cuenta y los permisos. No compartas códigos ni credenciales.
+3. Selecciona tu Xbox y el mando. Xbox deja el mando emparejado directamente
+   con la consola. Mac envía los botones del mando conectado al ordenador.
+4. Prueba 1080p HQ y pulsa Jugar. Esto puede despertar la consola. Si macOS
+   pregunta, la red local es para el transporte con la Xbox. La fuente nativa
+   no usa el permiso de grabación de pantalla. El audio sigue la salida del Mac.
+5. Con la imagen estable, prueba nitidez al 15 %. Deja Directo para juegos
+   a 60 fps. En títulos a 30 fps alterna con ⌘I para comparar el retardo y
+   observar si aparecen dobles contornos. ⌘K oculta o muestra la interfaz.
+6. Desconectar termina la transmisión. Cerrar sesión elimina la sesión de
+   la aplicación. Cambiar a otra entrada también cierra la sesión nativa.
+   La sesión web de Microsoft en tu navegador se gestiona por separado.
+
+Cliente no oficial. Utiliza el flujo de código de dispositivo de Microsoft
+del proyecto iGreenLight, incluido el permiso offline_access para renovar la
+sesión en memoria. No pide la contraseña en Capture Gaming. El cliente no
+guarda los tokens en disco. No se conectó una cuenta real durante el desarrollo.
+Conexión, sonido, mando, permisos, rendimiento y reconexión requieren prueba
+en una Xbox. El servicio de Microsoft sigue siendo necesario para iniciar la
+sesión, incluso si la ruta del vídeo es local. RTT mide la ida y vuelta por
+red, no la latencia total entre el mando y la pantalla.
+
+Pruebas locales desde la carpeta del proyecto
+"./Capture Gaming.app/Contents/MacOS/CaptureGaming" --test
+"./Capture Gaming.app/Contents/MacOS/CaptureGaming" --rtc-test
+"./Capture Gaming.app/Contents/MacOS/CaptureGaming" --apple-test
+
+Procedencia
+Core incluye adaptaciones de iGreenLight, de Andre Encarnacao, licencia MIT.
+https://github.com/andreencar/iGreenLight
+Revisión 4ce8d13197eafbbc1e4caa9951bd72b62f96748e
+Adaptación de autenticación temporal, sesiones de consola, audio y controles.
+Se ha sustituido el renderizador por un puente hacia los filtros de Capture
+Gaming. No se utiliza el control de AWDL ni se inicia grabación de diagnósticos.
+WebRTC M157 de stasel/WebRTC 157.0.0, verificado con la suma del paquete.
+Licencias y avisos en Licenses y en Contents/Resources/Licenses.
+
+ENTRADAS ALTERNATIVAS
+
+Cierra la app anterior. Abre Capture Gaming.app en esta carpeta o ejecuta
+Instalar.command para copiar la versión a ~/Downloads/Projects/CaptureGaming-0.4.
+No reemplaza la versión anterior. La firma de desarrollo local no está notarizada.
+Si prefieres recompilar la app, usa ./build.sh con Swift y el SDK de macOS 26 o posterior.
+
+REMOTE PLAY SIN CAPTURADORA
+1. Elige Ventana y pulsa Abrir Starfold. Conecta con tu Xbox allí.
+   También puedes abrir https://www.xbox.com/remoteplay en una ventana aparte.
+2. En Capture Gaming pulsa Elegir ventana. Selecciona solo el juego en el
+   selector de macOS. El contenido de la ventana seleccionada se procesa en
+   local, sin grabarlo ni enviarlo. No cambies a otras pestañas en esa ventana.
+3. Deja el cliente sin minimizar, a ser posible en formato 16:9. La imagen
+   sale de su ventana y puede incluir bordes. El cliente gestiona el mando,
+   el inicio de sesión y el audio. Si el mando deja de responder, devuelve
+   el foco al cliente. Una ventana protegida puede quedar negra.
+4. Empieza en Directo con nitidez al 15 %. Desactiva los filtros duplicados
+   de Starfold. Si el juego va a 30 fps compara con ⌘I. La captura de ventana
+   y la interpolación pueden añadir latencia. Parar detiene la captura local,
+   no cierra la sesión en la Xbox. No se conectan dos fuentes simultáneas.
+
+VIDEOTOOLBOX
+Pulsa Parar, Ajustes y Probar Apple. La prueba intenta iniciar una sesión
+a 1080p, 720p y 540p. Si arranca, genera un fotograma entre dos imágenes
+sintéticas y comprueba su luminancia. Copia el resultado con ⇧⌘D.
+En 30 → 60 puedes elegir Auto, Apple o Metal. Auto intenta Apple y admite el
+motor alternativo. Apple fuerza VideoToolbox y ante un fallo pasa a Directo
+mostrando la etapa y el error. Metal usa el interpolador por bloques sin
+intentar iniciar el modelo de Apple. El selector no cambia el renderizado
+Metal de la imagen. Si el modo de prueba falla, Directo sigue disponible.
+Las resoluciones de la prueba no cambian la salida de Remote Play (1080p).
+
+CAPTURE GAMING   /   0.4 beta   /   Apple Silicon · macOS 26 o posterior
+
+Abre Capture Gaming.app. Prueba de imagen dibuja una barra móvil en 1080p.
+Probar sonido reproduce un sonido del Mac. Estas pruebas no usan la capturadora.
+
+1. Conecta la Xbox por HDMI a la entrada de la MS2131 y esta al USB 3 del Mac.
+   Para la primera prueba usa 1080p, 60 Hz, SDR y audio HDMI estéreo sin comprimir.
+2. En macOS selecciona los altavoces del MacBook Air como salida del sistema.
+3. En Vídeo selecciona la capturadora y en Audio su entrada USB. El nombre puede
+   variar. No elijas el iPhone ni un micrófono USB. Baja el volumen al empezar.
+4. Pulsa Conectar. Cámara permite recibir vídeo USB y Micrófono permite recibir
+   el audio HDMI. No se graba ni se envía contenido. Si no aparece la entrada,
+   actualiza con la flecha circular. Para cambiar de fuente vuelve a conectar.
+5. Pulsa el botón de pantalla completa y pulsa ⌘K para
+   ocultar o recuperar los controles. Parar desconecta la captura.
+
+La app prioriza 1080p60 y descarta imágenes pendientes si llega otra más nueva.
+El contador indica envíos al renderizador, no FPS únicos del juego ni latencia.
+Los descartes son acumulados en la ruta de captura. La prueba sintética no mide
+descartes USB. La interpolación es opcional. El sonido sigue la salida predeterminada
+al conectar. Si falla el audio, prueba Sin sonido para aislar el problema.
+Si no hay señal, cierra OBS, revisa el cable y prueba el menú de la consola.
+
+Para comparar con OBS usa la misma señal y configuración. Si hay salida HDMI
+de paso, filma una pantalla de referencia y el Mac juntos con un contador en
+movimiento a 240 fps. Cada fotograma de diferencia son unos 4,17 ms. Repite
+varias veces en ambas apps con la misma pantalla de referencia.
+
+Fuentes incluidas. Para recompilar en Terminal con las herramientas de Apple
+ejecuta ./build.sh desde esta carpeta. Firma local sin notarización.
+Para ejecutar las pruebas automáticas usa
+"./Capture Gaming.app/Contents/MacOS/CaptureGaming" --test
+
+AJUSTES DE IMAGEN Y SONIDO
+⌘K          Ocultar o mostrar controles
+⌘I          Alternar Directo y 30 → 60, también a pantalla completa
+⇧⌘M         Silenciar o recuperar el audio de captura
+⇧⌘D         Copiar al portapapeles el diagnóstico de los últimos 30 segundos
+             (puede incluir el nombre de la entrada de audio, no incluye imagen).
+             La app no lo envía a nadie.
+
+Directo es el punto de partida para medir retardo. Usa los fotogramas más
+recientes. Cuando es posible, el shader Metal lee los planos NV12 mediante
+Core Video y convierte el color SDR. Otras entradas usan Core Image.
+La nitidez se aplica a la luminancia. Prueba 15–25 % si la imagen parece suave.
+
+30 → 60 es experimental. La prueba genera 30 originales por segundo. En una
+señal HDMI de 60 Hz este modo toma aproximadamente uno de cada dos fotogramas.
+No detecta si el juego corre a 30. Si ya entrega 60 imágenes distintas o el
+ritmo es irregular, usa Directo. El modo necesita NV12 de rango de vídeo.
+Intenta la interpolación de VideoToolbox y, si no está disponible, utiliza
+Flujo Metal, un estimador de movimiento por bloques. Si falla muestra Directo.
+Puede añadir retardo, saltos y artefactos en textos, objetos rápidos o cortes.
+No cambia la respuesta del juego. No se aplica superresolución.
+
+Audio USB se elige antes de conectar. Sistema utiliza la monitorización de
+macOS. Las opciones 12, 24 y 48 ms usan una cola propia de audio estéreo PCM
+a 48 kHz. Son objetivos de llenado, no medidas de latencia. Empieza por
+Sistema. Con el modo manual, si oyes cortes sube un nivel. Si no hay sonido
+vuelve a Sistema y comprueba el dispositivo. Probar sonido solo prueba la salida.
+
+Los FPS visibles dependen de las confirmaciones de presentación de Metal.
+La ventana tapada, en segundo plano o minimizada puede alterar la medición.
+La GPU muestra una media suavizada de tiempo de renderizado. Flujo Metal o
+IA Apple indica el tiempo de la última interpolación, incluido el despacho.
+Ninguna de estas cifras representa el tiempo desde el mando hasta la pantalla.
+Los descartes de captura y omitidos de interpolación son contadores distintos.
+La prueba sintética no comprueba el HDMI, el USB ni la sincronía de audio.
