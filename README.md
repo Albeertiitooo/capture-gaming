@@ -76,7 +76,8 @@ Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. T
 | `Play.swift`, `Audio.swift` | Controls, USB capture and audio monitoring |
 | `Native.swift`, `Bridge.swift`, `Core/` | Xbox session, controller and WebRTC video delivery |
 | `Updates.swift`, `Release.swift`, `Vault.swift` | Private releases, installation and Keychain |
-| `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
+| `FramePipeline.swift` | Latest-frame delivery, NV12 conversion pool and presentation counters |
+| `Screen.swift`, `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
 | `Assets/AppIcon.png`, `scripts/icon.sh`, `scripts/PackIcon.swift` | App artwork and standard macOS icon sizes |
 
 ## Credits

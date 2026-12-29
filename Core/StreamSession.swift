@@ -38,9 +38,7 @@ final class StreamSession: ObservableObject {
     private(set) var recorder: DiagnosticsRecorder?
 
     let target: StreamTarget
-    /// nil when Metal couldn't be set up; `run()` then fails the session with `rendererError`.
-    let renderer: MetalVideoRenderer?
-    private let rendererError: String?
+    let renderer = MetalVideoRenderer()
     let keyboard = KeyboardInput()
     let mouse = MouseInput()
     private let auth: AuthManager
@@ -70,13 +68,10 @@ final class StreamSession: ObservableObject {
     init(target: StreamTarget, auth: AuthManager) {
         self.target = target
         self.auth = auth
-        let made = Result { try MetalVideoRenderer() }
-        renderer = try? made.get()
-        if case .failure(let error) = made { rendererError = error.localizedDescription } else { rendererError = nil }
         applySettings()
-        renderer?.onFrameSize = { [weak self] w, h in self?.decodedSize = (w, h) }
+        renderer.onFrameSize = { [weak self] w, h in self?.decodedSize = (w, h) }
         if target.kind == .home {
-            renderer?.whenFirstFrameReady { [weak self] in
+            renderer.whenFirstFrameReady { [weak self] in
                 guard let self, !self.stopped else { return }
                 self.firstFrameReady = true
                 self.finishConnectingIfReady()
@@ -92,11 +87,6 @@ final class StreamSession: ObservableObject {
     }
 
     private func run() async {
-        guard renderer != nil else {
-            log("Stream", "renderer setup failed: \(rendererError ?? "?")")
-            fail(rendererError ?? "The stream can't be drawn on this device.")
-            return
-        }
         do {
             let cloud = target.kind == .cloud
             let token = try await auth.streamToken(cloud: cloud)
@@ -153,7 +143,6 @@ final class StreamSession: ObservableObject {
             if rtc.options.offerRTX || rtc.options.lowLatencyPlayout || rtc.options.fastAudioCatchUp || rtc.options.frameTimingFeedback {
                 log("Stream", "experimental transport: RTX \(rtc.options.offerRTX), low-latency playout \(rtc.options.lowLatencyPlayout), fast audio catch-up \(rtc.options.fastAudioCatchUp), frame timing feedback \(rtc.options.frameTimingFeedback)")
             }
-            // The renderer calls this from its own threads for every frame shown; cleared again in teardown.
 
             wire(rtc)
             let offer = try await rtc.createOffer()
@@ -280,7 +269,7 @@ final class StreamSession: ObservableObject {
                 self.attachedVideo = true
                 // RTCVideoTrack removes its renderers in dealloc, so keep the wrapper alive.
                 self.videoTrack = track
-                if let renderer { track.add(renderer) }
+                track.add(renderer)
                 log("Stream", "video track attached to Metal renderer")
             }
         }
@@ -363,13 +352,16 @@ final class StreamSession: ObservableObject {
         keyboard.onKeyboardFrame = { [weak rtc] k in rtc?.queue.async { rtc?.input.send(keyboard: [k]) } }
         let pump = InputPump(rtc: rtc, keyboard: keyboard, mouse: mouse, padZeroRegistered: padZeroRegistered)
         inputPump = pump
-        applyInputMode()
         let timer = DispatchSource.makeTimerSource(queue: rtc.queue)
-        // Poll at 250 Hz; send on change, with a 16 ms heartbeat (Greenlight loops every 16 ms).
-        timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .microseconds(500))
-        timer.setEventHandler { pump.tick() }
-        timer.resume()
         inputTimer = timer
+        applyInputMode()
+        timer.setEventHandler {
+            pump.tick()
+            // Keep the neutral handshake and release report, then stop polling
+            // while input goes directly to the console.
+            if pump.canPark { timer.schedule(deadline: .distantFuture) }
+        }
+        timer.resume()
     }
 
     /// Quality changed during the stream. Remote Play: ask the console for that tier now (the same control
@@ -396,7 +388,12 @@ final class StreamSession: ObservableObject {
         keyboard.mkbMode = !passive && settings.mouseKeyboard
         mouse.mode = passive ? .off : settings.mouseKeyboard ? .native : settings.mouseAim ? .stick : .off
         keyboard.aimLayout = mouse.mode == .stick
-        if let pump = inputPump { rtc?.queue.async { pump.passive = passive } }
+        if let pump = inputPump, let timer = inputTimer {
+            rtc?.queue.async {
+                pump.passive = passive
+                timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .microseconds(500))
+            }
+        }
         log("Input", "controller on console \(passive), mouse mode \(mouse.mode) (mouse and keyboard \(settings.mouseKeyboard), mouse aim \(settings.mouseAim), keyboard as gamepad \(settings.keyboardAsGamepad))")
     }
 
@@ -464,14 +461,14 @@ final class StreamSession: ObservableObject {
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: UInt64(FreezeDetector.tick * 1_000_000_000)) } catch { return }
                 guard let self, let rtc = self.rtc, !self.stopped else { return }
-                guard self.freeze.suspects(sinceLastFrame: self.renderer?.secondsSinceLastFrame, fps: self.nominalFPS,
+                guard self.freeze.suspects(sinceLastFrame: self.renderer.secondsSinceLastFrame, fps: self.nominalFPS,
                                            active: self.canRecoverFreeze, now: CACurrentMediaTime()) else { continue }
                 let report = await rtc.stats()
                 guard !self.stopped, !Task.isCancelled else { return }
                 guard let v = report.statistics.values.first(where: { $0.type == "inbound-rtp" && ($0.values["kind"] as? String) == "video" })?.values,
                       let decoded = (v["framesDecoded"] as? NSNumber)?.doubleValue,
                       let bytes = (v["bytesReceived"] as? NSNumber)?.doubleValue else { continue }
-                guard let stall = self.freeze.observe(.init(bytes: bytes, framesDecoded: decoded), sinceLastFrame: self.renderer?.secondsSinceLastFrame,
+                guard let stall = self.freeze.observe(.init(bytes: bytes, framesDecoded: decoded), sinceLastFrame: self.renderer.secondsSinceLastFrame,
                                                       fps: self.nominalFPS, active: self.canRecoverFreeze, now: CACurrentMediaTime()) else { continue }
                 log("Stream", "video frozen with data still arriving; requesting a keyframe" + String(format: " (no frame for %.0f ms)", stall * 1000))
                 self.recorder?.event("freeze.keyframeRequested", ["stallMs": Int((stall * 1000).rounded())])
@@ -565,11 +562,12 @@ final class StreamSession: ObservableObject {
         pathLogTask?.cancel()
         freezeTask?.cancel()
 
+        inputTimer?.setEventHandler(handler:nil)
         inputTimer?.cancel(); inputTimer = nil
         inputPump = nil
         keyboard.stop()
         mouse.stop()
-        if let t = videoTrack, let renderer { t.remove(renderer) }
+        if let t = videoTrack { t.remove(renderer) }
         videoTrack = nil; audioTrack = nil
         if let rtc {
             rtc.queue.async { rtc.control.gamepadChanged(index: 0, added: false) }

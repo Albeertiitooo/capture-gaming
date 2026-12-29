@@ -16,6 +16,7 @@ final class InputPump: @unchecked Sendable {
     private var saidHello = false
     private var helloUntil: UInt64 = 0
     private var knownPads: Set<UInt8>
+    var canPark: Bool { passive && saidHello && knownPads.isEmpty }
     private var lastSent: [UInt8: GamepadFrame] = [:]
     private var lastSentAt: [UInt8: UInt64] = [:]
 
@@ -48,10 +49,9 @@ final class InputPump: @unchecked Sendable {
         return pads
     }
 
-    func tick() {
+    func tick(now: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         guard let rtc else { return }
         let mouseFrames = mouse.drain()
-        let now = DispatchTime.now().uptimeNanoseconds
         var pads: [GamepadFrame] = []
         if !passive {
             pads = currentPads()
