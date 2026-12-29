@@ -107,6 +107,12 @@ import WebRTC
       self?.network = String(
         format: "%@   %.1f Mb/s   RTT %@ ms   Jitter %.1f ms", s.codec, s.bitrateMbps,
         s.rttMs.map { String(format: "%.0f", $0) } ?? "—", s.jitterMs)
+      if s.codec.uppercased() == "H264", let qp = s.avgQp, qp.isFinite {
+        let old = p.screen.picture.qp ?? qp
+        p.screen.picture.qp = old * 0.75 + qp * 0.25
+      } else {
+        p.screen.picture.qp = nil
+      }
       let decode = s.decodeMs.map { String(format: "%.2f ms", $0) } ?? "unavailable"
       p.networkSample =
         (self?.network ?? "") + " · Decode " + decode

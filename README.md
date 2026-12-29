@@ -5,9 +5,9 @@
 <p align="center"><strong>Apple Silicon · macOS 26+ · Beta</strong></p>
 <p align="center"><a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest/download/CaptureGaming.zip"><strong>Download Capture Gaming for Mac</strong></a> · <a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest">Release notes</a> · <a href="docs/guide.md">User guide</a></p>
 
-## Updates from version 0.6
+## Updates
 
-Open **Updates** and configure read-only access to the private repository once. The app can check at launch. Choose **Install & Restart** between games to install a newer stable release. See the [setup guide](docs/guide.md#private-updates).
+From 0.7.0, **Updates** checks public releases without a token. If the repository is private, configure read-only access once. The app can check at launch. Choose **Install & Restart** between games to install a newer stable release. See the [setup guide](docs/guide.md#updates).
 
 ## Install or update manually
 
@@ -19,7 +19,7 @@ You can also run the app directly from Finder. No installer or Terminal command 
 
 ### If macOS cannot verify the developer
 
-This beta is signed locally and has not been notarized by Apple. Only continue if you trust this private release and have verified the download.
+This beta is signed locally and has not been notarized by Apple. Only continue if you trust this release and have verified the download.
 
 1. Try to open **Capture Gaming** once, then dismiss the warning.
 2. Open **System Settings → Privacy & Security** and scroll to **Security**.
@@ -52,7 +52,7 @@ This removes the quarantine flag from this copy of Capture Gaming only. It skips
 | **Xbox Remote** | Sign into Microsoft and select your console. Video is received through WebRTC. | Choose a controller paired with the console or the Mac. Sound follows macOS. |
 | **USB / Capture** | Connect the console's HDMI output to your capture device and its USB cable to the Mac. | Keep the controller paired with Xbox. Select the capture device's USB audio input. |
 
-Start with **1080p HQ** and **Direct**. Try **1440p** and **Prefer H.265** separately before connecting. Check the received size and codec in the live statistics. **Settings → MetalFX** enables spatial upscaling for larger views. **⌘K** hides or restores controls.
+Start with **1080p HQ** and **Direct**. Try **1440p** and **Prefer H.265** separately before connecting. Check the received size and codec in the live statistics. **Settings → Picture** offers Direct, Clean, Enhanced, Ultra and Auto. Use **Before / After** for a split view. MetalFX scales smaller sources automatically in processed modes. **⌘K** hides or restores controls.
 
 ## Tested and pending
 
@@ -69,15 +69,15 @@ cd capture-gaming
 open "Capture Gaming.app"
 ```
 
-Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. To publish, update the version and build number in `Info.plist`, add `docs/vX.Y.Z.md`, commit on `main` and run `./scripts/publish.sh` with GitHub CLI authenticated. The script checks repository privacy, pushes the commit and tag, and publishes **CaptureGaming.zip**. A commit alone does not publish an app.
+Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. To publish, update the version and build number in `Info.plist`, add `docs/vX.Y.Z.md`, commit on `main` and run `./scripts/publish.sh` with GitHub CLI authenticated. For an intentionally public repository, pass `--public` as the first argument. The script checks repository visibility, pushes the commit and tag, and publishes **CaptureGaming.zip**. A commit alone does not publish an app.
 
 | Files | Role |
 | --- | --- |
 | `Play.swift`, `Audio.swift` | Controls, USB capture and audio monitoring |
 | `Native.swift`, `Bridge.swift`, `Core/` | Xbox session, controller and WebRTC video delivery |
-| `Updates.swift`, `Release.swift`, `Vault.swift` | Private releases, installation and Keychain |
+| `Updates.swift`, `Release.swift`, `Vault.swift` | Release checks, installation and Keychain |
 | `FramePipeline.swift` | Latest-frame delivery, NV12 conversion pool and presentation counters |
-| `Screen.swift`, `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
+| `Screen.swift`, `Picture.swift`, `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
 | `Assets/AppIcon.png`, `scripts/icon.sh`, `scripts/PackIcon.swift` | App artwork and standard macOS icon sizes |
 
 ## Credits

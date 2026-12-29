@@ -12,7 +12,7 @@ final class Screen: NSView {
   let panel = CAMetalLayer()
   let space = CGColorSpaceCreateDeviceRGB()
   lazy var decoder = Decoder(gpu)
-  var upscale = false
+  var picture = Picture()
   var fx: Spatial?
   var scaleError: String?
   var scaleStatus = "Direct"
@@ -22,20 +22,24 @@ final class Screen: NSView {
     scaleStatus = "Direct"
   }
   func configureScale(_ size: CGSize) -> Spatial? {
-    guard upscale, let gpu, scaleError == nil, !inLiveResize,
+    guard picture.mode != .direct, !picture.compare, size.height <= 1080,
+      let gpu, scaleError == nil, !inLiveResize,
       let target = Spatial.target(size, convertToBacking(bounds).size)
     else {
       fx = nil
-      scaleStatus = scaleError ?? (upscale ? "Direct · scaling bypassed" : "Direct")
+      scaleStatus =
+        scaleError
+        ?? (picture.compare ? "Original | " + picture.mode.rawValue : picture.mode.rawValue)
       return nil
     }
     if let fx, fx.source == size, fx.target == target { return fx }
     fx = Spatial(gpu, size, target)
-    if fx == nil { scaleError = "Direct · MetalFX unavailable" }
-    scaleStatus = scaleError ?? "MetalFX → \(Int(target.width)) × \(Int(target.height))"
+    if fx == nil { scaleError = "Scaling off · MetalFX unavailable" }
+    scaleStatus =
+      scaleError ?? picture.mode.rawValue
+      + " · MetalFX → \(Int(target.width)) × \(Int(target.height))"
     return fx
   }
-  var sharp: Float = 0
   var path = "Metal"
   var shown = 0
   var metrics = PresentationMetrics()
@@ -112,20 +116,16 @@ final class Screen: NSView {
       if panel.drawableSize != output { panel.drawableSize = output }
       guard let cmd = queue.makeCommandBuffer(), let surface = panel.nextDrawable() else { return }
       let dst = scale?.input ?? surface.texture
-      if let pixel, decoder?.encode(pixel, dst, cmd, sharp) == true {
+      if let pixel, decoder?.encode(pixel, dst, cmd, picture) == true {
         path = "Metal NV12"
       } else {
         guard let frame = image ?? pixel.map({ CIImage(cvPixelBuffer: $0) }) else { return }
-        path = "Core Image"
-        let input =
-          sharp > 0
-          ? frame.clampedToExtent().applyingFilter(
-            "CISharpenLuminance", parameters: ["inputSharpness": sharp]
-          ).cropped(to: frame.extent) : frame
+        path = picture.mode == .direct ? "Core Image" : "Core Image · picture filters unavailable"
+        let input = frame
         ci.render(input, to: dst, commandBuffer: cmd, bounds: frame.extent, colorSpace: space)
       }
       if let scale, !scale.encode(cmd, to: surface.texture) {
-        scaleError = "Direct · MetalFX output failed"
+        scaleError = "Scaling off · MetalFX output failed"
         fx = nil
         return
       }
@@ -139,7 +139,7 @@ final class Screen: NSView {
           DispatchQueue.main.async {
             guard let self, self.metrics === metrics else { return }
             if let scale, self.fx === scale {
-              self.scaleError = "Direct · MetalFX failed · " + reason
+              self.scaleError = "Scaling off · MetalFX failed · " + reason
               self.fx = nil
             } else if scale == nil {
               self.scaleError = "GPU error · " + reason

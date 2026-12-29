@@ -61,9 +61,17 @@ final class Player: NSObject, ObservableObject {
   @Published var route = UserDefaults.standard.integer(forKey: "source") == 1 ? 1 : 0
   var remoteMode: Bool { route != 0 }
   var endXbox: (() -> Void)?
-  @Published var upscale = false {
+  @Published var pictureMode = PictureMode.direct {
     didSet {
-      screen.upscale = upscale
+      screen.picture.mode = pictureMode
+      if pictureMode == .direct { compare = false }
+      screen.resetScale()
+      UserDefaults.standard.set(pictureMode.rawValue, forKey: "pictureMode")
+    }
+  }
+  @Published var compare = false {
+    didSet {
+      screen.picture.compare = compare
       screen.resetScale()
     }
   }
@@ -71,7 +79,21 @@ final class Player: NSObject, ObservableObject {
   @Published var extra = false
   @Published var buffer = 0
   @Published var details = ""
-  @Published var sharp = 0.0 { didSet { screen.sharp = Float(sharp) } }
+  @Published var sharp = 0.45 {
+    didSet {
+      screen.picture.strength = Float(sharp)
+      UserDefaults.standard.set(sharp, forKey: "casStrength")
+    }
+  }
+  override init() {
+    super.init()
+    restorePicture()
+  }
+  private func restorePicture() {
+    let prefs = UserDefaults.standard
+    pictureMode = PictureMode(rawValue: prefs.string(forKey: "pictureMode") ?? "") ?? .direct
+    sharp = min(1, max(0, prefs.object(forKey: "casStrength") as? Double ?? 0.45))
+  }
   @Published var muted = false { didSet { setGain() } }
   func setGain() {
     let gain: Float = muted ? 0 : Float(volume)
@@ -84,7 +106,7 @@ final class Player: NSObject, ObservableObject {
     let heading = [
       "Capture Gaming " + Updates.version, ProcessInfo.processInfo.operatingSystemVersionString,
       screen.gpu?.name ?? "CPU", demo ? "Test signal" : (route == 1 ? "WebRTC" : "USB"),
-      upscale ? "MetalFX requested" : "Direct", "Sharpness \(Int(sharp*100)) %",
+      pictureMode.rawValue, "Sharpness \(Int(sharp*100)) %",
       buffer == 0 ? "System audio" : "Audio buffer \(buffer) ms", sound,
       "Recent samples at one-second intervals",
     ]
@@ -169,6 +191,7 @@ final class Player: NSObject, ObservableObject {
     link = nil
     signal = nil
     networkSample = ""
+    screen.picture.qp = nil
     screen.resetScale()
     meters?.invalidate()
     screen.metrics = PresentationMetrics()
@@ -396,31 +419,38 @@ struct Home: View {
       if p.route == 1 { NativePanel(client: xbox, auth: xbox.auth, p: p) }
       if p.extra {
         HStack(spacing: 16) {
-          Picker("Picture", selection: $p.upscale) {
-            Text("Direct").tag(false)
-            Text("MetalFX").tag(true)
-          }.pickerStyle(.segmented).frame(width: 240)
-            .help("Spatial scaling when the display needs a larger image. No frame generation.")
-          Text("Sharpness").foregroundStyle(.secondary)
-          Slider(value: $p.sharp, in: 0...1).frame(width: 96)
-          Text("\(Int(p.sharp*100)) %").monospacedDigit().frame(width: 48)
+          Picker("Picture", selection: $p.pictureMode) {
+            ForEach(PictureMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+          }.frame(width: 182)
+          Toggle("Before / After", isOn: $p.compare).disabled(p.pictureMode == .direct)
+            .help("Original on the left. Filtered on the right. Scaling pauses for comparison.")
+          if p.pictureMode.usesSharpness {
+            Text("CAS").foregroundStyle(.secondary)
+            Slider(value: $p.sharp, in: 0...1).frame(width: 92)
+            Text("\(Int((p.sharp*100).rounded())) %").monospacedDigit().frame(width: 48)
+          }
           Spacer()
           Button {
             p.report()
           } label: {
             Image(systemName: p.copied ? "checkmark" : "doc.on.doc")
           }.help("Copy diagnostics · Last 30 seconds")
-          Picker("USB audio", selection: $p.buffer) {
-            Text("System").tag(0)
-            Text("12 ms").tag(12)
-            Text("24 ms").tag(24)
-            Text("48 ms").tag(48)
-          }.frame(width: 190).disabled(p.remoteMode || (p.live && !p.demo))
+          if !p.remoteMode {
+            Picker("USB audio", selection: $p.buffer) {
+              Text("System").tag(0)
+              Text("12 ms").tag(12)
+              Text("24 ms").tag(24)
+              Text("48 ms").tag(48)
+            }.frame(width: 190).disabled(p.live && !p.demo)
+          }
         }
         Text(
-          (p.route == 1
-            ? "System audio · Select your controller before connecting."
-            : "Audio buffering takes effect on connection. Stop playback to change it.")
+          p.compare
+            ? "Left · Original     |     Right · " + p.pictureMode.rawValue
+              + "     ·     MetalFX paused"
+            : (p.route == 1
+              ? "System audio · Select your controller before connecting."
+              : "Audio buffering takes effect on connection. Stop playback to change it.")
         ).font(.caption).foregroundStyle(.secondary)
       }
     }.padding(16)
@@ -518,6 +548,7 @@ struct Home: View {
 func check() {
   checkRTC()
   checkUpdates()
+  checkPicture()
   precondition(score(1920, 1080, 59.94, true) > score(1920, 1080, 30, true))
   precondition(score(1280, 720, 60, true) > score(1920, 1080, 30, true))
   precondition(score(3840, 2160, 60, false) < 0)

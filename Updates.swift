@@ -19,10 +19,12 @@ func swapApplications(_ current: URL, _ staged: URL) throws {
   @Published var message = ""
   @Published var configured = UserDefaults.standard.bool(forKey: "releaseReader")
   private var started = false
+  private var requiresToken = false
+  @Published var restricted = false
   func start() {
     guard !started else { return }
     started = true
-    if configured && UserDefaults.standard.object(forKey: "checkAtLaunch") as? Bool != false {
+    if UserDefaults.standard.object(forKey: "checkAtLaunch") as? Bool != false {
       check()
     }
   }
@@ -57,11 +59,20 @@ func swapApplications(_ current: URL, _ staged: URL) throws {
     Task {
       defer { busy = false }
       do {
-        guard let token = try Vault.github.read() else {
-          forget()
-          return
+        let data: Data
+        do {
+          data = try await ReleaseAPI.fetch(nil)
+          requiresToken = false
+          restricted = false
+        } catch ReleaseAPI.Access.restricted {
+          restricted = true
+          guard configured, let token = try Vault.github.read() else {
+            message = "No public release available. For private access, configure GitHub below."
+            return
+          }
+          data = try await ReleaseAPI.fetch(token)
+          requiresToken = true
         }
-        let data = try await ReleaseAPI.fetch(token)
         let release = try JSONDecoder().decode(Release.self, from: data)
         if try release.newer(than: Self.version) {
           _ = try release.archive()
@@ -86,8 +97,9 @@ func swapApplications(_ current: URL, _ staged: URL) throws {
         busy = false
       }
       do {
-        guard let token = try Vault.github.read() else {
-          forget()
+        let token = requiresToken ? try Vault.github.read() : nil
+        guard !requiresToken || token != nil else {
+          message = "GitHub access missing. Check again."
           return
         }
         let current = Bundle.main.bundleURL.resolvingSymlinksInPath()
@@ -131,13 +143,14 @@ struct UpdatePanel: View {
     VStack(alignment: .leading, spacing: 16) {
       Label("Capture Gaming " + Updates.version, systemImage: "arrow.down.circle").font(
         .title2.bold())
-      if updates.configured {
-        Toggle("Check for updates at launch", isOn: $automatic)
-        HStack {
-          Button("Check now") { updates.check() }
+      Toggle("Check for updates at launch", isOn: $automatic)
+      HStack {
+        Button("Check now") { updates.check() }
+        if updates.configured {
           Button("Remove GitHub access") { updates.forget() }
         }
-      } else {
+      }
+      if !updates.configured && updates.restricted {
         Text(
           "Private releases require a fine-grained GitHub token. Select only Albeertiitooo/capture-gaming and grant Contents read-only. The token stays in macOS Keychain."
         )

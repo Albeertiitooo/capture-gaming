@@ -66,15 +66,20 @@ private final class AssetRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 enum ReleaseAPI {
-  static func fetch(_ token: String, asset: Int? = nil) async throws -> Data {
+  enum Access: Error { case restricted }
+  static func request(_ token: String?, asset: Int?) -> URLRequest {
     let path = asset.map { "assets/\($0)" } ?? "latest"
     var req = URLRequest(
       url: URL(
         string: "https://api.github.com/repos/Albeertiitooo/capture-gaming/releases/" + path)!)
-    req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    if let token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
     req.setValue(
       asset == nil ? "application/vnd.github+json" : "application/octet-stream",
       forHTTPHeaderField: "Accept")
+    return req
+  }
+  static func fetch(_ token: String?, asset: Int? = nil) async throws -> Data {
+    let req = request(token, asset: asset)
     let config = URLSessionConfiguration.ephemeral
     config.urlCache = nil
     config.httpShouldSetCookies = false
@@ -84,6 +89,7 @@ enum ReleaseAPI {
     switch (response as? HTTPURLResponse)?.statusCode {
     case 200: return data
     case 401, 403, 404:
+      if token == nil { throw Access.restricted }
       throw UpdateIssue("Check token access to capture-gaming and the latest private release.")
     default: throw UpdateIssue("Cannot get the release from GitHub.")
     }
@@ -115,7 +121,7 @@ enum ReleaseAPI {
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
   }
 
-  static func stage(_ release: Release, token: String, current: URL, folder: URL) async throws
+  static func stage(_ release: Release, token: String?, current: URL, folder: URL) async throws
     -> URL
   {
     let fm = FileManager.default
@@ -139,6 +145,14 @@ enum ReleaseAPI {
 }
 
 func checkUpdates() {
+  for asset: Int? in [nil, 42] {
+    precondition(
+      ReleaseAPI.request(nil, asset: asset).value(forHTTPHeaderField: "Authorization") == nil)
+    precondition(
+      ReleaseAPI.request("test", asset: asset).value(forHTTPHeaderField: "Authorization")
+        == "Bearer test")
+  }
+  print("OK · anonymous and private release requests")
   let digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
   let asset = Release.Asset(id: 1, name: "CaptureGaming.zip", digest: digest, size: 3)
   let release = Release(tag_name: "v0.10.0", assets: [asset], draft: false, prerelease: false)

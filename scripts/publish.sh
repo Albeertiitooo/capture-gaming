@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publish only to the owner's private repository. Never force-push.
+# Default to private. Require explicit public publishing after a visibility change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 owner=Albeertiitooo
@@ -16,10 +16,12 @@ tag="v$version"
 zip="CaptureGaming-$version.zip"
 [[ -s "docs/$tag.md" ]] || die "Missing release notes."
 [[ "$(git remote get-url origin)" == "$remote" && "$(git remote get-url --push origin)" == "$remote" ]] || die "Unexpected origin."
-private_check(){
-    [[ "$(gh api "repos/$repo" --jq '.full_name + ":" + .visibility')" == "$repo:private" ]] || die "Cannot confirm repository privacy. Stopping."
+expected=private
+if [[ "${1:-}" == --public ]]; then expected=public; shift; fi
+visibility_check(){
+    [[ "$(gh api "repos/$repo" --jq '.full_name + ":" + .visibility')" == "$repo:$expected" ]] || die "Repository visibility does not match the requested release. Stopping."
 }
-private_check
+visibility_check
 if [[ "${1:-}" != --prepared ]]; then ./scripts/package.sh; fi
 (cd dist; shasum -a 256 -c "$zip.sha256")
 if ! git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
@@ -31,8 +33,8 @@ trap 'rm -rf "$stage"' EXIT
 cp "dist/$zip" "$stage/CaptureGaming.zip"
 cp "docs/$tag.md" "$stage/notes.md"
 printf '\nSHA-256 `%s`\n' "$(awk '{print $1}' "dist/$zip.sha256")" >> "$stage/notes.md"
-private_check
+visibility_check
 git -c credential.helper= -c "credential.helper=!gh auth git-credential" push --atomic -u origin main "refs/tags/$tag"
-private_check
+visibility_check
 gh release create "$tag" --repo "$repo" --verify-tag --title "Capture Gaming $version · Apple Silicon beta" --notes-file "$stage/notes.md" --latest "$stage/CaptureGaming.zip"
 gh release view "$tag" --repo "$repo" --json url,assets --jq '.url, .assets[].name'
