@@ -31,10 +31,36 @@ final class AuthManager: ObservableObject {
     var demo = false
     var hasXCloud: Bool { xcloud != nil || demo }
 
-    func bootstrap() {state = .signedOut}
+    @Published var remember=true
+    @Published var storageNotice=""
+    private var booted=false
+
+    func bootstrap() {
+        guard !booted else{return}
+        booted=true
+        do {
+            guard let saved=try Vault.microsoft.read() else {state = .signedOut;return}
+            userToken=MicrosoftAuth.UserToken(access_token:"",refresh_token:saved,expires_in:0)
+            state = .signingIn
+            signInTask=Task {await refreshAll()}
+        } catch {state = .failed(error.localizedDescription)}
+    }
+
+    private func persist(_ token: MicrosoftAuth.UserToken) {
+        guard remember else {return}
+        do {try Vault.microsoft.save(token.refresh_token);storageNotice=""}
+        catch {storageNotice="Session not saved. "+error.localizedDescription}
+    }
+
+    private func forget() {
+        UserDefaults.standard.removeObject(forKey:"lastXbox")
+        do {try Vault.microsoft.remove();storageNotice=""}
+        catch {storageNotice="Could not remove saved sign-in. "+error.localizedDescription}
+    }
 
     func startSignIn() {
         signInTask?.cancel()
+        state = .signingIn
         generation += 1
         let gen = generation
         canRetry = false
@@ -47,6 +73,7 @@ final class AuthManager: ObservableObject {
                 let token = try await MicrosoftAuth.pollDeviceCode(code)
                 try checkCurrent(gen)
                 userToken = token
+                persist(token)
                 state = .signingIn
                 await refreshAll()
             } catch {
@@ -62,7 +89,8 @@ final class AuthManager: ObservableObject {
 
     func signOut() {
         signInTask?.cancel()
-        refreshTask?.cancel()
+        refreshTask?.cancel(); refreshTask=nil
+        forget()
         generation += 1
         canRetry = false
         userToken = nil
@@ -114,6 +142,7 @@ final class AuthManager: ObservableObject {
             guard gen == generation, !(error is CancellationError) else { throw CancellationError() }
             log("Auth", "Token refresh failed: \(error)")
             if let e = error as? MicrosoftAuth.OAuthError, e.error == "invalid_grant" {
+                forget(); gamertag=nil
                 userToken = nil
                 xhome = nil; xcloud = nil; webToken = nil
                 canRetry = false
@@ -150,6 +179,7 @@ final class AuthManager: ObservableObject {
             let fresh = try await MicrosoftAuth.refresh(t)
             try checkCurrent(gen)   // signed out while refreshing: don't put the token back in the Keychain
             userToken = fresh
+            persist(fresh)
         }
     }
 

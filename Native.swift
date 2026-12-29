@@ -8,13 +8,17 @@ import WebRTC
     @Published var selection=""
     @Published var note=""
     @Published var session:StreamSession?
-    @Published var padOnMac=false
-    @Published var preferHEVC=false
-    @Published var quality=StreamQuality.p1080HQ
+    @Published var padOnMac=UserDefaults.standard.bool(forKey:"padOnMac")
+    @Published var preferHEVC=UserDefaults.standard.bool(forKey:"preferHEVC")
+    @Published var quality=StreamQuality(rawValue:UserDefaults.standard.string(forKey:"remoteQuality") ?? "") ?? .p1080HQ
     @Published var network=""
     private var probe:Task<Void,Never>?
     private var watchers=Set<AnyCancellable>()
-    init(){auth.bootstrap()}
+    var selected:XboxConsole? {consoles.first{$0.id==selection}}
+    func enter(){
+        auth.bootstrap()
+        if auth.state == .signedIn {refresh()}
+    }
     func refresh(){
         probe?.cancel()
         note="Looking for consoles…"
@@ -23,7 +27,9 @@ import WebRTC
                 let t=try await auth.streamToken(cloud:false)
                 let list=try await ConsoleAPI.homeServers(baseURL:auth.baseURL(cloud:false,token:t),gsToken:t.gsToken)
                 try Task.checkCancellation()
-                consoles=list;selection=list.first?.id ?? ""
+                let previous=selection.isEmpty ? UserDefaults.standard.string(forKey:"lastXbox") : selection
+                consoles=list
+                selection=list.first{$0.id==previous}?.id ?? list.first?.id ?? ""
                 note=list.isEmpty ? "No consoles found. Check Remote Features on your Xbox.":""
             }catch{if !Task.isCancelled {note=error.localizedDescription}}
         }
@@ -40,6 +46,10 @@ import WebRTC
         guard let console=consoles.first(where:{$0.id==selection}),auth.state == .signedIn else{return}
         p.stop()
         guard p.screen.queue != nil else{p.state="Metal required";return}
+        UserDefaults.standard.set(padOnMac,forKey:"padOnMac")
+        UserDefaults.standard.set(preferHEVC,forKey:"preferHEVC")
+        UserDefaults.standard.set(quality.rawValue,forKey:"remoteQuality")
+        if auth.remember {UserDefaults.standard.set(console.id,forKey:"lastXbox")}
         let settings=AppSettings.shared
         settings.controllerOnConsole = !padOnMac
         settings.quality=quality
@@ -109,9 +119,10 @@ struct NativePanel:View {
                 XboxDialog(session:session)
             } else {
                 switch auth.state {
-                case .signedOut,.checking:
+                case .checking: ProgressView("Checking Keychain…")
+                case .signedOut:
                     HStack {
-                        Text("Unofficial client · Temporary session on this Mac").foregroundStyle(.secondary)
+                        Toggle("Remember me on this Mac",isOn:$auth.remember).help("Save only the Microsoft refresh token in Keychain.")
                         Spacer()
                         Button("Sign in with Microsoft"){auth.startSignIn()}.buttonStyle(.borderedProminent)
                     }
@@ -123,27 +134,45 @@ struct NativePanel:View {
                         Button("Cancel"){client.logout()}
                     }
                 case .signingIn: HStack {Text("Connecting to Xbox…");Button("Cancel"){client.logout()}}
-                case .failed(let error): HStack{Text(error).lineLimit(3);Button("Back"){client.logout()}}
+                case .failed(let error):
+                    HStack {
+                        Text(error).lineLimit(2)
+                        if auth.canRetry {Button("Try again"){auth.retry()}}
+                        Button("Sign out"){client.logout()}
+                    }
                 case .signedIn:
                     HStack {
+                        Label(auth.gamertag ?? "Microsoft account",systemImage:"person.crop.circle")
+                        Spacer()
                         Picker("Xbox",selection:$client.selection){
                             if client.consoles.isEmpty {Text("No console").tag("")}
                             ForEach(client.consoles){x in Text(x.name+" · "+x.powerLabel).tag(x.id)}
-                        }.frame(maxWidth:240)
-                        Button {client.refresh()} label:{Image(systemName:"arrow.clockwise")}
+                        }.frame(maxWidth:310)
+                        Button {client.refresh()} label:{Image(systemName:"arrow.clockwise")}.help("Refresh consoles")
+                        Button("Sign out"){client.logout()}
+                    }
+                    HStack {
+                        if let console=client.selected {Text(console.typeLabel).foregroundStyle(.secondary)}
+                        Spacer()
                         Picker("Controller",selection:$client.padOnMac){Text("Xbox").tag(false);Text("Mac").tag(true)}.frame(width:145)
                         Picker("Video",selection:$client.quality){
                             ForEach([StreamQuality.p720HQ,.p1080,.p1080HQ,.p1440]){q in Text(q == .p1440 ? "1440p" : q.label).tag(q)}
                         }.frame(width:155)
                         Toggle("Prefer H.265",isOn:$client.preferHEVC)
                             .help("Offer HEVC Main first, keeping H.264 available. Applies on connection.")
-                        Button("Play"){client.play(p)}.disabled(client.selection.isEmpty).buttonStyle(.borderedProminent)
-                        Button("Sign out"){client.logout()}
+                        Button(client.selected?.powerState=="ConnectedStandby" ? "Wake & Connect":"Connect"){client.play(p)}
+                            .disabled(client.selected==nil).buttonStyle(.borderedProminent)
+                            .help("Start Remote Play. This can wake a console in standby with Remote Features enabled.")
                     }
                     if !client.note.isEmpty {Text(client.note).lineLimit(2)}
                 }
             }
-        }.onChange(of:auth.state){_,s in if s == .signedIn {client.refresh()}}
+            if !auth.storageNotice.isEmpty {Text(auth.storageNotice).foregroundStyle(.orange)}
+        }.onAppear {client.enter()}
+        .onChange(of:auth.state){_,s in
+            if s == .signedIn {client.refresh()}
+            if case .failed = s {client.consoles=[];client.selection=""}
+        }
     }
 }
 struct XboxDialog:View {

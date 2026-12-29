@@ -5,7 +5,11 @@
 <p align="center"><strong>Apple Silicon · macOS 26+ · Beta</strong></p>
 <p align="center"><a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest/download/CaptureGaming.zip"><strong>Download Capture Gaming for Mac</strong></a> · <a href="https://github.com/Albeertiitooo/capture-gaming/releases/latest">Release notes</a> · <a href="docs/guide.md">User guide</a></p>
 
-## Install or update
+## Updates from version 0.6
+
+Open **Updates** and configure read-only access to the private repository once. The app can check at launch. Choose **Install & Restart** between games to install a newer stable release. See the [setup guide](docs/guide.md#private-updates).
+
+## Install or update manually
 
 1. Download **CaptureGaming.zip** from the link above while signed into GitHub.
 2. Double-click the ZIP in Finder. It contains only **Capture Gaming.app**.
@@ -45,9 +49,8 @@ This removes the quarantine flag from this copy of Capture Gaming only. It skips
 
 | Source | Video | Controller and sound |
 | --- | --- | --- |
-| **Native Xbox** | Sign into Microsoft and select your console. Video is received through WebRTC. | Choose a controller paired with the console or the Mac. Sound follows macOS. |
-| **USB** | Connect the console's HDMI output to your capture device and its USB cable to the Mac. | Keep the controller paired with Xbox. Select the capture device's USB audio input. |
-| **Window** | Share a single game window from Starfold or a browser. | The original client handles both. |
+| **Xbox Remote** | Sign into Microsoft and select your console. Video is received through WebRTC. | Choose a controller paired with the console or the Mac. Sound follows macOS. |
+| **USB / Capture** | Connect the console's HDMI output to your capture device and its USB cable to the Mac. | Keep the controller paired with Xbox. Select the capture device's USB audio input. |
 
 Start with **1080p HQ** and **Direct**. Try **1440p** and **Prefer H.265** separately before connecting. Check the received size and codec in the live statistics. **Settings → MetalFX** enables spatial upscaling for larger views. **⌘K** hides or restores controls.
 
@@ -72,7 +75,7 @@ Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. T
 | --- | --- |
 | `Play.swift`, `Audio.swift` | Controls, USB capture and audio monitoring |
 | `Native.swift`, `Bridge.swift`, `Core/` | Xbox session, controller and WebRTC video delivery |
-| `Remote.swift` | ScreenCaptureKit window selection |
+| `Updates.swift`, `Release.swift`, `Vault.swift` | Private releases, installation and Keychain |
 | `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
 | `Assets/AppIcon.png`, `scripts/icon.sh`, `scripts/PackIcon.swift` | App artwork and standard macOS icon sizes |
 

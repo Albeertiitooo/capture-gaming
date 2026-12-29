@@ -201,10 +201,9 @@ func configure(_ device:AVCaptureDevice)throws {
     device.activeVideoMaxFrameDuration = duration
 }
 final class Player:NSObject,ObservableObject {
-    @Published var route=0
+    @Published var route=UserDefaults.standard.integer(forKey:"source")==1 ? 1:0
     var remoteMode:Bool {route != 0}
     var endXbox:(()->Void)?
-    var remote:Remote?
     @Published var upscale=false {didSet{screen.upscale=upscale;screen.resetScale()}}
     var networkSample=""
     @Published var extra=false
@@ -216,7 +215,7 @@ final class Player:NSObject,ObservableObject {
     @Published var copied=false
     var history=[String]()
     func report(){
-        let heading=["Capture Gaming 0.5.0",ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Test signal":(route==1 ? "WebRTC":remoteMode ? "Window":"USB"),upscale ? "MetalFX requested":"Direct","Sharpness \(Int(sharp*100)) %",buffer==0 ? "System audio":"Audio buffer \(buffer) ms",sound,"Recent samples at one-second intervals"]
+        let heading=["Capture Gaming 0.6.0",ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Test signal":(route==1 ? "WebRTC":"USB"),upscale ? "MetalFX requested":"Direct","Sharpness \(Int(sharp*100)) %",buffer==0 ? "System audio":"Audio buffer \(buffer) ms",sound,"Recent samples at one-second intervals"]
         let clipboard=NSPasteboard.general
         clipboard.clearContents()
         clipboard.setString((heading+history).joined(separator:"\n"),forType:.string)
@@ -276,7 +275,6 @@ final class Player:NSObject,ObservableObject {
     }
     func stop(){
         let finish=endXbox;endXbox=nil;finish?()
-        remote?.stop();remote=nil
         token = UUID()
         link?.invalidate();link=nil;signal=nil;networkSample="";screen.resetScale();meters?.invalidate()
         screen.generation=UUID();screen.displayed=0;screen.gpuMS=0;countIn=0;details="";clean=false;history=[]
@@ -308,7 +306,7 @@ final class Player:NSObject,ObservableObject {
             if let custom=self.custom {self.sound=custom.fifo.summary()}
             self.history.append(self.stats+" · "+self.details+(self.networkSample.isEmpty ? "" : " · "+self.networkSample))
             if self.history.count>30 {self.history.removeFirst()}
-            if !self.demo && incoming==0 {self.state=self.route==1 ? "Waiting for Xbox video":self.remoteMode ? "Window paused or unchanged":"No frames · Check HDMI and USB"}
+            if !self.demo && incoming==0 {self.state=self.route==1 ? "Waiting for Xbox video":"No frames · Check HDMI and USB"}
         }
         if let meters {RunLoop.main.add(meters,forMode:.common)}
     }
@@ -402,6 +400,7 @@ final class Player:NSObject,ObservableObject {
 struct Home:View {
     @StateObject var p = Player()
     @StateObject var xbox = XboxClient()
+    @StateObject var updates = Updates()
     var clean:Bool { get {p.clean} nonmutating set {p.clean = newValue} }
     let accent = Color(red:0.36,green:0.94,blue:0.78)
     var toolbar:some View {
@@ -410,6 +409,9 @@ struct Home:View {
                 Image(systemName:"play.rectangle.fill").foregroundStyle(accent).font(.title2)
                 Text("CAPTURE GAMING").font(.headline).tracking(2)
                 Spacer()
+                Button {updates.presented=true} label:{
+                    Label(updates.available == nil ? "Updates":"Update available",systemImage:"arrow.down.circle")
+                }
                 Button {p.extra.toggle()} label:{Label("Settings",systemImage:"slider.horizontal.3")}
                 Button("Test video"){p.test()}
                 Button("Test sound"){NSSound(named:"Pop")?.play()}.disabled(p.live && !p.demo)
@@ -418,15 +420,10 @@ struct Home:View {
             }
             HStack {
                 Picker("",selection:$p.route){
-                    Text("USB").tag(0)
-                    Text("Native Xbox").tag(1)
-                    Text("Window").tag(2)
+                    Text("USB / Capture").tag(0)
+                    Text("Xbox Remote").tag(1)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:266)
-                if p.route==1 { Spacer();Text("Xbox Remote Play · Beta").foregroundStyle(.secondary) } else if p.remoteMode {
-                    Button("Open Starfold"){p.launchClient()}
-                    Spacer()
-                    Button("Choose window"){p.connectRemote()}.buttonStyle(.borderedProminent)
-                } else {
+                if p.route==1 { Spacer();Text("Xbox Remote Play · Beta").foregroundStyle(.secondary) } else {
                 Picker("Video",selection:$p.video){
                     Text("No input").tag("")
                     ForEach(p.cameras,id:\.uniqueID){Text($0.localizedName).tag($0.uniqueID)}
@@ -460,7 +457,7 @@ struct Home:View {
                         Text("48 ms").tag(48)
                     }.frame(width:190).disabled(p.remoteMode || (p.live && !p.demo))
                 }
-                Text((p.route==1 ? "System audio · Select your controller before connecting.":p.remoteMode ? "The Remote Play client handles audio and controls.":"Audio buffering takes effect on connection. Stop playback to change it.")).font(.caption).foregroundStyle(.secondary)
+                Text((p.route==1 ? "System audio · Select your controller before connecting.":"Audio buffering takes effect on connection. Stop playback to change it.")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(16)
     }
@@ -475,7 +472,7 @@ struct Home:View {
                     VStack(spacing:16){
                         Image(systemName:p.remoteMode ? "gamecontroller":"cable.connector").font(.system(size:44)).foregroundStyle(accent)
                         Text(p.state).font(.title3.weight(.medium))
-                        Text(p.route==1 ? "Xbox → WebRTC → Metal" : p.remoteMode ? "Start the game in Starfold or a browser, then share only its window.":"Xbox  →  HDMI  →  MS2131  →  Mac USB").foregroundStyle(.secondary)
+                        Text(p.route==1 ? "Xbox → WebRTC → Metal" : "Xbox  →  HDMI  →  MS2131  →  Mac USB").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -497,12 +494,17 @@ struct Home:View {
             }
         }.background(Color(red:0.055,green:0.075,blue:0.105))
         .frame(minWidth:900,minHeight:510).preferredColorScheme(.dark).tint(accent)
-        .onAppear {p.refresh()}
-        .onChange(of:p.route){old,_ in p.stop();if old==1 {xbox.logout()};if p.remoteMode {p.state="Xbox Remote Play"}}
+        .sheet(isPresented:$updates.presented){UpdatePanel(updates:updates,player:p)}
+        .onAppear {
+            p.refresh()
+            if p.remoteMode {p.state="Xbox Remote"}
+            updates.start()
+        }
+        .onChange(of:p.route){_,route in p.stop();UserDefaults.standard.set(route,forKey:"source");if p.remoteMode {p.state="Xbox Remote"}}
 
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("CopyReport"))){_ in p.report()}
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("ToggleControls"))){_ in if p.live {clean.toggle()}}
-        .onDisappear {p.stop();xbox.logout()}
+        .onDisappear {p.stop()}
         .onKeyPress("h"){if p.live {clean.toggle()};return .handled}
         .onKeyPress(.escape){clean=false;return .handled}
         .onReceive(NotificationCenter.default.publisher(for:AVCaptureDevice.wasConnectedNotification)){_ in p.refresh()}
@@ -515,6 +517,7 @@ struct Home:View {
 
 func check(){
     checkRTC()
+    checkUpdates()
     precondition(score(1920,1080,59.94,true)>score(1920,1080,30,true))
     precondition(score(1280,720,60,true)>score(1920,1080,30,true))
     precondition(score(3840,2160,60,false)<0)
