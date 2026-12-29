@@ -488,8 +488,10 @@ struct Home: View {
               .secondary)
           }
           Spacer()
-          Text(p.sound.isEmpty ? "Mac output" : p.sound).lineLimit(2)
           if !p.remoteMode {
+            if !p.sound.isEmpty {
+              Text(p.sound).lineLimit(2).foregroundStyle(.secondary)
+            }
             Button {
               p.muted.toggle()
             } label: {
@@ -497,6 +499,11 @@ struct Home: View {
             }.keyboardShortcut("m", modifiers: [.command, .shift])
             Slider(value: $p.volume, in: 0...1).frame(width: 106)
           }
+          Text("v" + Updates.version)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .accessibilityLabel("Capture Gaming version " + Updates.version)
         }.font(.caption.monospacedDigit()).padding(14)
       }
     }.background(Color(red: 0.055, green: 0.075, blue: 0.105))
