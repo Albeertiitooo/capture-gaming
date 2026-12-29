@@ -27,6 +27,23 @@ final class Screen:NSView {
     let panel = CAMetalLayer()
     let space = CGColorSpaceCreateDeviceRGB()
     lazy var decoder = Decoder(gpu)
+    var upscale=false
+    var fx:Spatial?
+    var scaleError:String?
+    var scaleStatus="Direct"
+    func resetScale(){fx=nil;scaleError=nil;scaleStatus="Direct"}
+    func configureScale(_ size:CGSize) -> Spatial? {
+        guard upscale,let gpu,scaleError==nil,!inLiveResize,
+              let target=Spatial.target(size,convertToBacking(bounds).size) else {
+            fx=nil
+            scaleStatus=scaleError ?? (upscale ? "Direct · scaling bypassed":"Direct")
+            return nil
+        }
+        if fx?.source != size || fx?.target != target {fx=Spatial(gpu,size,target)}
+        if fx == nil {scaleError="Direct · MetalFX unavailable"}
+        scaleStatus=scaleError ?? "MetalFX → \(Int(target.width)) × \(Int(target.height))"
+        return fx
+    }
     var sharp:Float=0
     var path="Metal"
     var shown = 0
@@ -62,7 +79,7 @@ final class Screen:NSView {
         else {displayFrame(CIImage(cgImage:image))}
     }
     func displayPixel(_ pixel:CVPixelBuffer){
-        if queue != nil {displayFrame(CIImage(cvPixelBuffer:pixel),pixel);return}
+        if queue != nil {displayFrame(nil,pixel);return}
         guard CVPixelBufferLockBaseAddress(pixel,.readOnly)==kCVReturnSuccess else{return}
         defer {CVPixelBufferUnlockBaseAddress(pixel,.readOnly)}
         guard let data = CVPixelBufferGetBaseAddress(pixel),
@@ -70,31 +87,50 @@ final class Screen:NSView {
               let img = ctx.makeImage() else{return}
         layer?.contents = img; shown += 1
     }
-    func displayFrame(_ frame:CIImage,_ pixel:CVPixelBuffer?=nil){
-        let size = frame.extent.size
+    func displayFrame(_ image:CIImage?,_ pixel:CVPixelBuffer?=nil){
+        let size:CGSize
+        if let pixel {size=CGSize(width:CVPixelBufferGetWidth(pixel),height:CVPixelBufferGetHeight(pixel))}
+        else if let image {size=image.extent.size}
+        else {return}
         if ratio != size.width/size.height { ratio = size.width/size.height; needsLayout = true }
         if let queue {
-            if panel.drawableSize != size { panel.drawableSize = size }
-            guard let cmd = queue.makeCommandBuffer(),let surface = panel.nextDrawable() else{return}
-            if let pixel,decoder?.encode(pixel,surface.texture,cmd,sharp)==true {
+            let scale=configureScale(size)
+            let output=scale?.target ?? size
+            if panel.drawableSize != output {panel.drawableSize=output}
+            guard let cmd=queue.makeCommandBuffer(),let surface=panel.nextDrawable() else{return}
+            let dst=scale?.input ?? surface.texture
+            if let pixel,decoder?.encode(pixel,dst,cmd,sharp)==true {
                 path="Metal NV12"
             } else {
+                guard let frame=image ?? pixel.map({CIImage(cvPixelBuffer:$0)}) else{return}
                 path="Core Image"
                 let input=sharp>0 ? frame.clampedToExtent().applyingFilter("CISharpenLuminance",parameters:["inputSharpness":sharp]).cropped(to:frame.extent):frame
-                ci.render(input,to:surface.texture,commandBuffer:cmd,bounds:frame.extent,colorSpace:space)
+                ci.render(input,to:dst,commandBuffer:cmd,bounds:frame.extent,colorSpace:space)
+            }
+            if let scale,!scale.encode(cmd,to:surface.texture) {
+                scaleError="Direct · MetalFX output failed";fx=nil;return
             }
             let id=generation
             surface.addPresentedHandler { [weak self] d in
                 if d.presentedTime>0 {DispatchQueue.main.async {if self?.generation==id {self?.displayed+=1}}}
             }
             cmd.addCompletedHandler { [weak self] buffer in
+                if buffer.status == .error {
+                    let reason=buffer.error?.localizedDescription ?? "GPU error"
+                    DispatchQueue.main.async {
+                        guard let self,self.generation==id else{return}
+                        if let scale,self.fx === scale {self.scaleError="Direct · MetalFX failed · "+reason;self.fx=nil}
+                        else if scale==nil {self.scaleError="GPU error · "+reason}
+                    }
+                    return
+                }
                 let ms=(buffer.gpuEndTime-buffer.gpuStartTime)*1000
                 DispatchQueue.main.async {if let self,self.generation==id {self.gpuMS=self.gpuMS*0.9+ms*0.1}}
             }
             cmd.present(surface)
             cmd.commit()
         } else {
-            guard let image = ci.createCGImage(frame,from:frame.extent) else{return}
+            guard let frame=image,let image = ci.createCGImage(frame,from:frame.extent) else{return}
             layer?.contents = image
         }
         shown += 1
@@ -169,20 +205,9 @@ final class Player:NSObject,ObservableObject {
     var remoteMode:Bool {route != 0}
     var endXbox:(()->Void)?
     var remote:Remote?
-    @Published var engine="Auto"
-    @Published var appleStatus=""
-    @Published var testing=false
-    func testApple(){
-        stop()
-        testing=true
-        appleStatus="Testing VideoToolbox…"
-        DispatchQueue.global(qos:.userInitiated).async {
-            let result=AppleTest.run()
-            DispatchQueue.main.async {self.appleStatus=result;self.testing=false}
-        }
-    }
+    @Published var upscale=false {didSet{screen.upscale=upscale;screen.resetScale()}}
+    var networkSample=""
     @Published var extra=false
-    @Published var smooth=false
     @Published var buffer=0
     @Published var details=""
     @Published var sharp=0.0 {didSet{screen.sharp=Float(sharp)}}
@@ -191,7 +216,7 @@ final class Player:NSObject,ObservableObject {
     @Published var copied=false
     var history=[String]()
     func report(){
-        let heading=["Capture Gaming 0.4.1",appleStatus,engine,ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Test signal":(route==1 ? "WebRTC":remoteMode ? "Window":"USB"),smooth ? "30 → 60":"Direct","Sharpness \(Int(sharp*100)) %",buffer==0 ? "System audio":"Audio buffer \(buffer) ms",motion?.reason ?? "",sound,"Recent samples at one-second intervals"]
+        let heading=["Capture Gaming 0.5.0",ProcessInfo.processInfo.operatingSystemVersionString,screen.gpu?.name ?? "CPU",demo ? "Test signal":(route==1 ? "WebRTC":remoteMode ? "Window":"USB"),upscale ? "MetalFX requested":"Direct","Sharpness \(Int(sharp*100)) %",buffer==0 ? "System audio":"Audio buffer \(buffer) ms",sound,"Recent samples at one-second intervals"]
         let clipboard=NSPasteboard.general
         clipboard.clearContents()
         clipboard.setString((heading+history).joined(separator:"\n"),forType:.string)
@@ -199,35 +224,22 @@ final class Player:NSObject,ObservableObject {
         DispatchQueue.main.asyncAfter(deadline:.now()+1.5){self.copied=false}
     }
     var custom:Monitor?
-    var motion:Motion?
     var link:CADisplayLink?
     var signal:TestSignal?
     var startTime=0.0
-    var sampleIndex = -1
     var countIn=0
-    func resetMotion(){
-        motion = smooth && screen.queue != nil ? Motion(engine):nil
-
-    }
     func ingest(_ pixel:CVPixelBuffer,_ time:Double){
         countIn+=1
-        if let m=motion,m.failure.isEmpty {m.accept(pixel,time:time)}
-        if motion == nil || motion?.failure.isEmpty==false {screen.displayPixel(pixel)}
+        screen.displayPixel(pixel)
     }
     @objc func tick(_ sender:CADisplayLink) {
-        if demo {
-            let time=sender.targetTimestamp-startTime
-            if screen.queue == nil {screen.demoFrame(pattern(time));return}
-            let i=Int((time*30).rounded(.down))
-            if motion==nil || motion?.failure.isEmpty==false || sampleIndex != i {
-                sampleIndex=i
-                if let p=signal?.frame(time){ingest(p,Double(i)/30)}
-            }
-        }
-        if let m=motion,m.failure.isEmpty,!m.pending.isEmpty {screen.displayPixel(m.pending.removeFirst())}
+        guard demo else{return}
+        let time=sender.targetTimestamp-startTime
+        if screen.queue == nil {screen.demoFrame(pattern(time));return}
+        if let p=signal?.frame(time){ingest(p,time)}
     }
     func clock(){
-        startTime=CACurrentMediaTime();sampleIndex = -1
+        startTime=CACurrentMediaTime()
         let l=screen.displayLink(target:self,selector:#selector(tick(_:)))
         l.preferredFrameRateRange=CAFrameRateRange(minimum:30,maximum:60,preferred:60)
         l.add(to:.main,forMode:.common)
@@ -266,7 +278,7 @@ final class Player:NSObject,ObservableObject {
         let finish=endXbox;endXbox=nil;finish?()
         remote?.stop();remote=nil
         token = UUID()
-        link?.invalidate();link=nil;signal=nil;motion=nil;meters?.invalidate()
+        link?.invalidate();link=nil;signal=nil;networkSample="";screen.resetScale();meters?.invalidate()
         screen.generation=UUID();screen.displayed=0;screen.gpuMS=0;countIn=0;details="";clean=false;history=[]
         custom?.volume=0;custom?.engine.stop();custom=nil
         monitor?.volume = 0
@@ -289,12 +301,12 @@ final class Player:NSObject,ObservableObject {
             self.screen.shown=0;self.screen.displayed=0;self.countIn=0;last=now
             var lost=0
             if let r=self.receiver {r.lock.lock();lost=r.skipped;r.lock.unlock()}
-            let mode=self.motion.map{$0.failure.isEmpty ? "\($0.detail) · \($0.created) generated · \($0.missed) skipped":"Direct · "+$0.failure} ?? "Direct"
+            let mode=self.screen.scaleStatus
             let path=self.screen.queue==nil ? "CPU":self.screen.path
             self.stats="\(self.resolution)   ·   \(presentation)   ·   \(path)"
             self.details="\(incoming) fps in · \(rate) submitted · \(lost) dropped · GPU "+String(format:"%.2f",self.screen.gpuMS)+" ms · "+mode
             if let custom=self.custom {self.sound=custom.fifo.summary()}
-            self.history.append(self.stats+" · "+self.details)
+            self.history.append(self.stats+" · "+self.details+(self.networkSample.isEmpty ? "" : " · "+self.networkSample))
             if self.history.count>30 {self.history.removeFirst()}
             if !self.demo && incoming==0 {self.state=self.route==1 ? "Waiting for Xbox video":self.remoteMode ? "Window paused or unchanged":"No frames · Check HDMI and USB"}
         }
@@ -302,8 +314,8 @@ final class Player:NSObject,ObservableObject {
     }
     func test(){
         stop();demo=true;live=true
-        state="Motion test";resolution="1920 × 1080"
-        signal=TestSignal();resetMotion();clock();count()
+        state="Video test";resolution="1920 × 1080"
+        signal=TestSignal();clock();count()
     }
     func start(){
 
@@ -312,7 +324,6 @@ final class Player:NSObject,ObservableObject {
         stop()
         let id = token
         let latency=buffer
-        resetMotion()
         state = "Connecting…"
         Task { @MainActor [self] in
             let granted = await AVCaptureDevice.requestAccess(for:.video)
@@ -354,7 +365,7 @@ final class Player:NSObject,ObservableObject {
                     session.startRunning()
                     guard session.isRunning else{throw CocoaError(.featureUnsupported)}
                     sessions.append(session)
-                    DispatchQueue.main.async {if self.token==id {self.clock();self.count()}}
+                    DispatchQueue.main.async {if self.token==id {self.count()}}
                 } catch {
                     DispatchQueue.main.async {if self.token==id {self.state = "Video · "+error.localizedDescription}}
                     return
@@ -400,7 +411,7 @@ struct Home:View {
                 Text("CAPTURE GAMING").font(.headline).tracking(2)
                 Spacer()
                 Button {p.extra.toggle()} label:{Label("Settings",systemImage:"slider.horizontal.3")}
-                Button("Test video"){p.test()}.disabled(p.testing)
+                Button("Test video"){p.test()}
                 Button("Test sound"){NSSound(named:"Pop")?.play()}.disabled(p.live && !p.demo)
                 Button {NSApp.keyWindow?.toggleFullScreen(nil)} label:{Image(systemName:"arrow.up.left.and.arrow.down.right")}
                 if p.live {Button("Hide ⌘K"){clean=true}}
@@ -414,7 +425,7 @@ struct Home:View {
                 if p.route==1 { Spacer();Text("Xbox Remote Play · Beta").foregroundStyle(.secondary) } else if p.remoteMode {
                     Button("Open Starfold"){p.launchClient()}
                     Spacer()
-                    Button("Choose window"){p.connectRemote()}.buttonStyle(.borderedProminent).disabled(p.testing)
+                    Button("Choose window"){p.connectRemote()}.buttonStyle(.borderedProminent)
                 } else {
                 Picker("Video",selection:$p.video){
                     Text("No input").tag("")
@@ -425,29 +436,18 @@ struct Home:View {
                     ForEach(p.inputs,id:\.uniqueID){Text($0.localizedName).tag($0.uniqueID)}
                 }
                 Button {p.refresh()} label:{Image(systemName:"arrow.clockwise")}.help("Refresh devices")
-                Button("Connect"){p.start()}.buttonStyle(.borderedProminent).disabled(p.video.isEmpty || p.testing)
+                Button("Connect"){p.start()}.buttonStyle(.borderedProminent).disabled(p.video.isEmpty)
                 }
                 Button("Stop"){p.stop()}
             }
             if p.route==1 { NativePanel(client:xbox,auth:xbox.auth,p:p) }
             if p.extra {
-                HStack {
-                    Picker("Interpolation",selection:$p.engine){
-                        ForEach(["Auto","Apple","Metal"],id:\.self){Text($0)}
-                    }.pickerStyle(.segmented).frame(width:335)
-                    Button("Test Apple"){p.testApple()}.disabled(p.testing || p.live || p.remote != nil).help("Stop playback to test Apple interpolation without Metal fallback")
-                    Spacer()
-                    Text("⌘I   Direct / 30 → 60").font(.caption).foregroundStyle(.secondary)
-                }
-                if !p.appleStatus.isEmpty && !p.live {
-                    Text(p.appleStatus).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
-                }
                 HStack(spacing:16) {
-                    Picker("Picture",selection:$p.smooth){
+                    Picker("Picture",selection:$p.upscale){
                         Text("Direct").tag(false)
-                        Text("30 → 60").tag(true)
+                        Text("MetalFX").tag(true)
                     }.pickerStyle(.segmented).frame(width:240)
- 
+                    .help("Spatial scaling when the display needs a larger image. No frame generation.")
                     Text("Sharpness").foregroundStyle(.secondary)
                     Slider(value:$p.sharp,in:0...1).frame(width:96)
                     Text("\(Int(p.sharp*100)) %").monospacedDigit().frame(width:48)
@@ -460,7 +460,7 @@ struct Home:View {
                         Text("48 ms").tag(48)
                     }.frame(width:190).disabled(p.remoteMode || (p.live && !p.demo))
                 }
-                Text(p.smooth ? "For 30 fps games. Interpolation adds latency and can cause motion artifacts.":(p.route==1 ? "System audio · Select your controller before connecting.":p.remoteMode ? "The Remote Play client handles audio and controls.":"Audio buffering takes effect on connection. Stop playback to change it.")).font(.caption).foregroundStyle(.secondary)
+                Text((p.route==1 ? "System audio · Select your controller before connecting.":p.remoteMode ? "The Remote Play client handles audio and controls.":"Audio buffering takes effect on connection. Stop playback to change it.")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(16)
     }
@@ -499,9 +499,7 @@ struct Home:View {
         .frame(minWidth:900,minHeight:510).preferredColorScheme(.dark).tint(accent)
         .onAppear {p.refresh()}
         .onChange(of:p.route){old,_ in p.stop();if old==1 {xbox.logout()};if p.remoteMode {p.state="Xbox Remote Play"}}
-        .onChange(of:p.engine){_,_ in p.resetMotion()}
-        .onChange(of:p.smooth){_,_ in p.resetMotion()}
-        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("ToggleMotion"))){_ in p.smooth.toggle()}
+
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("CopyReport"))){_ in p.report()}
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("ToggleControls"))){_ in if p.live {clean.toggle()}}
         .onDisappear {p.stop();xbox.logout()}
@@ -529,9 +527,11 @@ func check(){
         precondition(bytes[offset]>245 && bytes[offset+1]>245 && bytes[0]<30)
         withExtendedLifetime(pixels){}
     }
-    let forced=Motion("Apple")
-    forced.switchEngine("Test failure")
-    precondition(!forced.fallback && forced.failure=="Test failure")
+    let hd = CGSize(width:1920,height:1080)
+    precondition(Spatial.target(hd,hd)==nil)
+    precondition(Spatial.target(hd,CGSize(width:1280,height:720))==nil)
+    precondition(Spatial.target(hd,CGSize(width:2560,height:1664))==CGSize(width:2560,height:1440))
+    precondition(Spatial.target(hd,CGSize(width:5120,height:2880))==CGSize(width:3840,height:2160))
     let fifo=StereoFIFO(12)
     var samples=[Float](repeating:0,count:1200)
     samples[0]=0.5;samples[1] = -0.5
@@ -548,13 +548,12 @@ func check(){
         r.push(pixel!)
     }
     precondition(r.skipped==2 && CVPixelBufferGetWidth(r.latest!)==256)
-    print("OK · formats, 1080p pattern, stereo audio, frame drops and Apple-only mode")
+    print("OK · formats, 1080p pattern, stereo audio, frame drops and spatial sizing")
 }
 struct Play:App {
     var body:some Scene {
         Window("Capture Gaming",id:"main"){Home()}.defaultSize(width:1120,height:770)
         .commands { CommandMenu("Video"){Button("Show or Hide Controls"){NotificationCenter.default.post(name:Notification.Name("ToggleControls"),object:nil)}.keyboardShortcut("k",modifiers:.command)
-            Button("Toggle Direct and 30 → 60"){NotificationCenter.default.post(name:Notification.Name("ToggleMotion"),object:nil)}.keyboardShortcut("i",modifiers:.command)
             Button("Copy Diagnostics"){NotificationCenter.default.post(name:Notification.Name("CopyReport"),object:nil)}.keyboardShortcut("d",modifiers:[.command,.shift])
         } }
     }
@@ -562,7 +561,7 @@ struct Play:App {
 @main enum Entry {
     static func main(){
         if CommandLine.arguments.contains("--rtc-test"){checkNegotiation();return}
-        if CommandLine.arguments.contains("--apple-test"){print(AppleTest.run());return}
+        if CommandLine.arguments.contains("--hevc-test"){checkNegotiation(hevc:true);return}
         if CommandLine.arguments.contains("--test"){check();return}
         Play.main()
     }

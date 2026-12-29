@@ -19,7 +19,7 @@ final class MetalVideoRenderer:NSObject,RTCVideoRenderer {
     private func image(_ frame:RTCVideoFrame)->CVPixelBuffer? {
         let w=Int(frame.width),h=Int(frame.height)
         if let source=(frame.buffer as? RTCCVPixelBuffer)?.pixelBuffer {
-            if CVPixelBufferGetPixelFormatType(source)==nv12 {return source}
+            if [nv12,kCVPixelFormatType_420YpCbCr8BiPlanarFullRange].contains(CVPixelBufferGetPixelFormatType(source)) {return source}
             if transfer==nil {VTPixelTransferSessionCreate(allocator:nil,pixelTransferSessionOut:&transfer)}
             if let transfer,let dest=makeBuffer(w,h),
                VTPixelTransferSessionTransferImage(transfer,from:source,to:dest)==0 {return dest}
@@ -131,15 +131,17 @@ func checkRTC(){
     print("OK · WebRTC M157 · H264 · 4 NV12 frames delivered at 720p")
 }
 
-func checkNegotiation() {
+func checkNegotiation(hevc:Bool=false) {
     do {
-        let client=try WebRTCClient()
+        let client=try WebRTCClient(options:.init(codec:hevc ? .hevcMain : .h264Main))
         let constraints=RTCMediaConstraints(mandatoryConstraints:nil,optionalConstraints:nil)
         client.pc.offer(for:constraints){ desc,error in
             let text=desc?.sdp.lowercased() ?? ""
             let ok=["m=video","h264/90000","m=audio","opus/48000","m=application"].allSatisfy{text.contains($0)}
+            let hevcOffered=text.contains("h265/90000")
             DispatchQueue.main.async{
                 client.close()
+                if hevc {print(hevcOffered ? "H.265 present in local offer" : "No H.265 in local offer, testing fallback")}
                 print(ok ? "OK · Local WebRTC offer with H.264, Opus and data channels":"Local offer failed")
                 exit(ok ? 0:1)
             }

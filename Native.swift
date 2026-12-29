@@ -9,6 +9,7 @@ import WebRTC
     @Published var note=""
     @Published var session:StreamSession?
     @Published var padOnMac=false
+    @Published var preferHEVC=false
     @Published var quality=StreamQuality.p1080HQ
     @Published var network=""
     private var probe:Task<Void,Never>?
@@ -42,6 +43,8 @@ import WebRTC
         let settings=AppSettings.shared
         settings.controllerOnConsole = !padOnMac
         settings.quality=quality
+        settings.codecPreference=preferHEVC ? .hevcMain : .h264Main
+        settings.codecOnlyPreferred=false
         settings.keyboardAsGamepad=false
         settings.mouseAim=false
         settings.mouseKeyboard=false
@@ -49,15 +52,19 @@ import WebRTC
         let id=p.token
         let sink=Receiver()
         p.receiver=sink
-        p.resetMotion()
+        var lastSize=CGSize.zero
         sink.deliver={ [weak p] pixel,time in
             guard let p,p.token==id else{return}
             if !p.live {
-                p.live=true;p.clock();p.count()
+                p.live=true;p.count()
                 p.sound="Audio · macOS"
             }
             if p.state != "XBOX · WEBRTC" {p.state="XBOX · WEBRTC"}
-            p.resolution="\(CVPixelBufferGetWidth(pixel)) × \(CVPixelBufferGetHeight(pixel))"
+            let size=CGSize(width:CVPixelBufferGetWidth(pixel),height:CVPixelBufferGetHeight(pixel))
+            if size != lastSize {
+                lastSize=size
+                p.resolution="\(Int(size.width)) × \(Int(size.height))"
+            }
             p.ingest(pixel,time)
         }
         live.renderer?.sink=sink
@@ -74,8 +81,10 @@ import WebRTC
             case .failed(let msg),.ended(let msg,_): p.stop();p.state=msg
             }
         }.store(in:&watchers)
-        live.$stats.receive(on:DispatchQueue.main).sink{ [weak self] s in
+        live.$stats.receive(on:DispatchQueue.main).sink{ [weak self,weak p] s in
+            guard let p,p.token==id else{return}
             self?.network=String(format:"%@   %.1f Mb/s   RTT %@ ms   Jitter %.1f ms",s.codec,s.bitrateMbps,s.rttMs.map{String(format:"%.0f",$0)} ?? "—",s.jitterMs)
+            p.networkSample=self?.network ?? ""
         }.store(in:&watchers)
         live.$dialog.receive(on:DispatchQueue.main).sink{ [weak p] dialog in
             if dialog != nil {p?.clean=false}
@@ -124,9 +133,11 @@ struct NativePanel:View {
                         Button {client.refresh()} label:{Image(systemName:"arrow.clockwise")}
                         Picker("Controller",selection:$client.padOnMac){Text("Xbox").tag(false);Text("Mac").tag(true)}.frame(width:145)
                         Picker("Video",selection:$client.quality){
-                            ForEach([StreamQuality.p720HQ,.p1080,.p1080HQ]){q in Text(q.label).tag(q)}
+                            ForEach([StreamQuality.p720HQ,.p1080,.p1080HQ,.p1440]){q in Text(q == .p1440 ? "1440p" : q.label).tag(q)}
                         }.frame(width:155)
-                        Button("Play"){client.play(p)}.disabled(client.selection.isEmpty || p.testing).buttonStyle(.borderedProminent)
+                        Toggle("Prefer H.265",isOn:$client.preferHEVC)
+                            .help("Offer HEVC Main first, keeping H.264 available. Applies on connection.")
+                        Button("Play"){client.play(p)}.disabled(client.selection.isEmpty).buttonStyle(.borderedProminent)
                         Button("Sign out"){client.logout()}
                     }
                     if !client.note.isEmpty {Text(client.note).lineLimit(2)}

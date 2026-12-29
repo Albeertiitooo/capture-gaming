@@ -15,6 +15,7 @@ codesign --verify --deep --strict "$app"
 test -s "$app/Contents/Resources/AppIcon.icns"
 "$app/Contents/MacOS/CaptureGaming" --test
 "$app/Contents/MacOS/CaptureGaming" --rtc-test
+"$app/Contents/MacOS/CaptureGaming" --hevc-test
 mv "$stage/$name.zip" "dist/$name.zip"
 cd dist
 shasum -a 256 "$name.zip" > "$name.zip.sha256"

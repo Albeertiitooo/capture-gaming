@@ -93,11 +93,10 @@ extension Player {
         state="Choose the game window in the macOS picker"
         let sink=Receiver()
         receiver=sink
-        resetMotion()
         sink.deliver={ [weak self] pixel,time in
             guard let self,self.token==id else{return}
             if !self.live {
-                self.live=true;self.clock();self.count()
+                self.live=true;self.count()
                 self.sound="Client audio"
             }
             if self.state != "REMOTE PLAY" {self.state="REMOTE PLAY"}

@@ -3,6 +3,15 @@ import Metal
 import CoreVideo
 import QuartzCore
 
+let nv12 = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+
+func makeBuffer(_ w:Int,_ h:Int)->CVPixelBuffer? {
+    var p:CVPixelBuffer?
+    let opts = [kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary,kCVPixelBufferMetalCompatibilityKey:true] as CFDictionary
+    CVPixelBufferCreate(nil,w,h,nv12,opts,&p)
+    return p
+}
+
 // Reference black and white are 16 and 235 for limited-range 8-bit video.
 private let source = """
 #include <metal_stdlib>
@@ -65,7 +74,7 @@ final class Decoder {
     }
 }
 
-// Synthetic limited-range NV12, with moving stripes to check cadence and interpolation.
+// Synthetic limited-range NV12, with moving stripes to check cadence and scaling.
 final class TestSignal {
     let w=1920,h=1080
     var pool:CVPixelBufferPool?

@@ -1,6 +1,7 @@
 import Foundation
 import VideoToolbox
 import Metal
+let nv12 = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 
 func errorDetail(_ error:Error)->String {
     let n=error as NSError
@@ -64,3 +65,5 @@ enum AppleTest {
         return tag+(Int(row[3*w/8])-Int(row[w/8])>50 ? "Frame generated and verified":"Unexpected output")
     }
 }
+
+print(AppleTest.run())

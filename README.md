@@ -49,11 +49,11 @@ This removes the quarantine flag from this copy of Capture Gaming only. It skips
 | **USB** | Connect the console's HDMI output to your capture device and its USB cable to the Mac. | Keep the controller paired with Xbox. Select the capture device's USB audio input. |
 | **Window** | Share a single game window from Starfold or a browser. | The original client handles both. |
 
-Start with **Direct** for the lowest processing delay. Use **⌘I** to try interpolation on games running at 30 fps. **⌘K** hides or restores the controls.
+Start with **1080p HQ** and **Direct**. Try **1440p** and **Prefer H.265** separately before connecting. Check the received size and codec in the live statistics. **Settings → MetalFX** enables spatial upscaling for larger views. **⌘K** hides or restores controls.
 
 ## Tested and pending
 
-Local tests cover synthetic video, stereo buffering, delivery of WebRTC frames, a local H.264 and Opus offer, and the packaged app's signature. A real Xbox session, USB audio and video on the MS2131, window sharing and end-to-end delay still need hardware testing. Apple interpolation remains experimental.
+Local checks cover synthetic frames, scaling dimensions, audio buffering, WebRTC delivery, local offers and package signing. GPU timing, console codec selection, MS2131 capture and end-to-end delay need hardware verification. The standalone developer probe in `scripts/AppleTest.swift` is excluded from playback and the distributed app.
 
 ## Development
 
@@ -73,7 +73,7 @@ Run `./scripts/package.sh` to build, test and unpack a single-app ZIP locally. T
 | `Play.swift`, `Audio.swift` | Controls, USB capture and audio monitoring |
 | `Native.swift`, `Bridge.swift`, `Core/` | Xbox session, controller and WebRTC video delivery |
 | `Remote.swift` | ScreenCaptureKit window selection |
-| `Video.swift`, `Motion.swift`, `Flow.swift`, `AppleTest.swift` | Metal rendering, interpolation and diagnostics |
+| `Video.swift`, `Spatial.swift` | Metal rendering and optional MetalFX spatial upscaling |
 | `Assets/AppIcon.png`, `scripts/icon.sh`, `scripts/PackIcon.swift` | App artwork and standard macOS icon sizes |
 
 ## Credits

@@ -29,13 +29,12 @@ The original client handles sound and controls. If the controller stops respondi
 | Shortcut | Action |
 | --- | --- |
 | ⌘K | Show or hide controls |
-| ⌘I | Switch between Direct and 30 → 60 |
 | ⇧⌘M | Mute USB audio |
 | ⇧⌘D | Copy up to 30 seconds of diagnostic samples to the clipboard |
 
-**Direct** prioritizes the latest image. Try 15–25% sharpness for a soft source. **30 → 60** assumes 30 distinct game frames per second. It samples roughly every other frame of a 60 Hz feed and does not detect duplicates. Use Direct for native 60 fps games. Interpolation can distort moving objects, text and scene cuts, and can delay your view of controller actions.
+**Direct** displays the latest frame. Start with zero sharpness. **MetalFX** upscales individual frames when the visible area needs at least 5% enlargement, up to 2× per axis. Live resizing, small windows and unsupported devices use Direct. If scaling fails, check the status and switch back to Direct. No mode generates intermediate frames.
 
-**Auto** attempts Apple interpolation and can fall back to Metal Flow. **Apple** reports any failure and returns to Direct. **Metal** selects the block-based interpolator. Stop playback and choose **Settings → Test Apple** to check 1080p, 720p and 540p with synthetic images. These tests do not change stream resolution.
+For Series S, compare the same moving scene with **1080p HQ** and **1440p** in Direct. Try **Prefer H.265** on a separate connection. H.264 remains available during negotiation. The console decides what to send. Check the actual codec, resolution, drops and GPU time before choosing. A 4K TV setting does not guarantee a 1440p stream. If HEVC negotiation fails, disconnect and clear the toggle.
 
 Presented fps depends on display callbacks and can drop when the window is obscured. GPU time measures rendering. RTT measures network round trips. Neither measures end-to-end delay. To compare apps, film the same counter on a reference display and your Mac together at 240 fps. Each camera frame corresponds to about 4.17 ms. Repeat under the same conditions.
 
