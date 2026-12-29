@@ -1,29 +1,7 @@
 @preconcurrency import AVFoundation
-import CoreImage
 import Metal
 import QuartzCore
 import SwiftUI
-
-let boundsHD = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-func pattern(_ t: Double) -> CGImage {
-  let c = CGContext(
-    data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 7680,
-    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-  c.setFillColor(red: 0.026, green: 0.055, blue: 0.102, alpha: 1)
-  c.fill(boundsHD)
-  let colors: [[CGFloat]] = [
-    [0.28, 1, 0.8], [0, 0.8, 1], [0.2, 0.3, 1], [0.8, 0.1, 1], [1, 0.2, 0.2], [1, 0.8, 0.2],
-    [1, 1, 1], [0.5, 0.5, 0.5],
-  ]
-  for (i, v) in colors.enumerated() {
-    c.setFillColor(red: v[0], green: v[1], blue: v[2], alpha: 1)
-    c.fill(CGRect(x: 164 + 200 * i, y: 370, width: 192, height: 340))
-  }
-  let x = 164 + 1576 * (t / 3).truncatingRemainder(dividingBy: 1)
-  c.setFillColor(gray: 1, alpha: 1)
-  c.fill(CGRect(x: x, y: 284, width: 16, height: 512))
-  return c.makeImage()!
-}
 
 func score(_ w: Int, _ h: Int, _ hz: Double, _ raw: Bool) -> Int {
   guard w <= 1920, h <= 1080, hz >= 23 else { return -1 }
@@ -105,7 +83,7 @@ final class Player: NSObject, ObservableObject {
   func report() {
     let heading = [
       "Capture Gaming " + Updates.version, ProcessInfo.processInfo.operatingSystemVersionString,
-      screen.gpu?.name ?? "CPU", demo ? "Test signal" : (route == 1 ? "WebRTC" : "USB"),
+      screen.gpu?.name ?? "CPU", route == 1 ? "WebRTC" : "USB",
       pictureMode.rawValue, "Sharpness \(Int(sharp*100)) %",
       buffer == 0 ? "System audio" : "Audio buffer \(buffer) ms", sound,
       "Recent samples at one-second intervals",
@@ -117,9 +95,6 @@ final class Player: NSObject, ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copied = false }
   }
   var custom: Monitor?
-  var link: CADisplayLink?
-  var signal: TestSignal?
-  var startTime = 0.0
   var countIn = 0
   private var lastSize = CGSize.zero
   func ingest(_ pixel: CVPixelBuffer) {
@@ -131,32 +106,15 @@ final class Player: NSObject, ObservableObject {
     countIn += 1
     screen.displayPixel(pixel)
   }
-  @objc func tick(_ sender: CADisplayLink) {
-    guard demo else { return }
-    let time = sender.targetTimestamp - startTime
-    if screen.queue == nil {
-      screen.demoFrame(pattern(time))
-      return
-    }
-    if let p = signal?.frame(time) { ingest(p) }
-  }
-  func clock() {
-    startTime = CACurrentMediaTime()
-    let l = screen.displayLink(target: self, selector: #selector(tick(_:)))
-    l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-    l.add(to: .main, forMode: .common)
-    link = l
-  }
   @Published var cameras: [AVCaptureDevice] = []
   @Published var inputs: [AVCaptureDevice] = []
   @Published var video = ""
   @Published var audio = ""
-  @Published var state = "Select a capture device or run the video test"
+  @Published var state = "Select a USB capture device"
   @Published var sound = ""
   @Published var stats = ""
   @Published var live = false
   @Published var clean = false
-  @Published var demo = false
   @Published var volume = 0.45 { didSet { setGain() } }
   let screen = Screen(frame: NSRect(x: 0, y: 0, width: 960, height: 540))
   let worker = DispatchQueue(label: "play.session", qos: .userInitiated)
@@ -187,9 +145,6 @@ final class Player: NSObject, ObservableObject {
     endXbox = nil
     finish?()
     token = UUID()
-    link?.invalidate()
-    link = nil
-    signal = nil
     networkSample = ""
     screen.picture.qp = nil
     screen.resetScale()
@@ -207,11 +162,10 @@ final class Player: NSObject, ObservableObject {
     monitor = nil
     receiver = nil
     live = false
-    demo = false
     sound = ""
     stats = ""
     resolution = ""
-    state = "Select a capture device or run the video test"
+    state = remoteMode ? "Xbox Remote" : "Select a USB capture device"
     worker.async { [self] in
       sessions.forEach { $0.stopRunning() }
       sessions.removeAll()
@@ -245,21 +199,11 @@ final class Player: NSObject, ObservableObject {
         self.stats + " · " + self.details
           + (self.networkSample.isEmpty ? "" : " · " + self.networkSample))
       if self.history.count > 30 { self.history.removeFirst() }
-      if !self.demo && incoming == 0 {
+      if incoming == 0 {
         self.state = self.route == 1 ? "Waiting for Xbox video" : "No frames · Check HDMI and USB"
       }
     }
     if let meters { RunLoop.main.add(meters, forMode: .common) }
-  }
-  func test() {
-    stop()
-    demo = true
-    live = true
-    state = "Video test"
-    resolution = "1920 × 1080"
-    signal = TestSignal()
-    clock()
-    count()
   }
   func start() {
 
@@ -381,8 +325,6 @@ struct Home: View {
         } label: {
           Label("Settings", systemImage: "slider.horizontal.3")
         }
-        Button("Test video") { p.test() }
-        Button("Test sound") { NSSound(named: "Pop")?.play() }.disabled(p.live && !p.demo)
         Button {
           NSApp.keyWindow?.toggleFullScreen(nil)
         } label: {
@@ -441,7 +383,7 @@ struct Home: View {
               Text("12 ms").tag(12)
               Text("24 ms").tag(24)
               Text("48 ms").tag(48)
-            }.frame(width: 190).disabled(p.live && !p.demo)
+            }.frame(width: 190).disabled(p.live)
           }
         }
         Text(
@@ -483,7 +425,7 @@ struct Home: View {
         HStack(spacing: 12) {
           Circle().fill(p.live ? accent : Color.gray).frame(width: 7, height: 7)
           VStack(alignment: .leading, spacing: 4) {
-            Text(p.demo ? "TEST" : (p.live ? p.state : "STANDBY")).lineLimit(1)
+            Text(p.live ? p.state : "STANDBY").lineLimit(1)
             Text(p.stats.isEmpty ? "⌘K to show or hide controls" : p.stats).foregroundStyle(
               .secondary)
           }
@@ -541,7 +483,7 @@ struct Home: View {
       .onReceive(
         NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)
       ) { n in
-        if let d = n.object as? AVCaptureDevice, !p.demo, !p.remoteMode,
+        if let d = n.object as? AVCaptureDevice, !p.remoteMode,
           [p.audio, p.video].contains(d.uniqueID)
         {
           p.stop()
@@ -559,15 +501,6 @@ func check() {
   precondition(score(1920, 1080, 59.94, true) > score(1920, 1080, 30, true))
   precondition(score(1280, 720, 60, true) > score(1920, 1080, 30, true))
   precondition(score(3840, 2160, 60, false) < 0)
-  for t in [0.0, 1.5, 2.9] {
-    let f = pattern(t)
-    precondition(f.width == 1920 && f.height == 1080)
-    let pixels = f.dataProvider!.data!
-    let bytes = CFDataGetBytePtr(pixels)!
-    let offset = 300 * f.bytesPerRow + 4 * (166 + Int(1576 * t / 3))
-    precondition(bytes[offset] > 245 && bytes[offset + 1] > 245 && bytes[0] < 30)
-    withExtendedLifetime(pixels) {}
-  }
   let hd = CGSize(width: 1920, height: 1080)
   precondition(Spatial.target(hd, hd) == nil)
   precondition(Spatial.target(hd, CGSize(width: 1280, height: 720)) == nil)
@@ -595,7 +528,7 @@ func check() {
   let snapshot = r.snapshot()
   precondition(snapshot.skipped == 2 && snapshot.width == 256)
   checkFramePipeline()
-  print("OK · formats, 1080p pattern, stereo audio, frame drops and spatial sizing")
+  print("OK · formats, stereo audio, frame drops and spatial sizing")
 }
 struct Play: App {
   var body: some Scene {

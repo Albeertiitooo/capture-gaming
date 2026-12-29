@@ -67,21 +67,9 @@ final class Screen: NSView {
     panel.frame = CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
     CATransaction.commit()
   }
-  func demoFrame(_ image: CGImage) {
-    if ratio != 16.0 / 9 {
-      ratio = 16.0 / 9
-      needsLayout = true
-    }
-    if queue == nil {
-      layer?.contents = image
-      shown += 1
-    } else {
-      displayFrame(CIImage(cgImage: image))
-    }
-  }
   func displayPixel(_ pixel: CVPixelBuffer) {
-    if queue != nil {
-      displayFrame(nil, pixel)
+    if let queue {
+      displayFrame(pixel, on: queue)
       return
     }
     guard CVPixelBufferLockBaseAddress(pixel, .readOnly) == kCVReturnSuccess else { return }
@@ -97,66 +85,51 @@ final class Screen: NSView {
     layer?.contents = img
     shown += 1
   }
-  func displayFrame(_ image: CIImage?, _ pixel: CVPixelBuffer? = nil) {
-    let size: CGSize
-    if let pixel {
-      size = CGSize(width: CVPixelBufferGetWidth(pixel), height: CVPixelBufferGetHeight(pixel))
-    } else if let image {
-      size = image.extent.size
-    } else {
-      return
-    }
+  private func displayFrame(_ pixel: CVPixelBuffer, on queue: MTLCommandQueue) {
+    let size = CGSize(width: CVPixelBufferGetWidth(pixel), height: CVPixelBufferGetHeight(pixel))
     if ratio != size.width / size.height {
       ratio = size.width / size.height
       needsLayout = true
     }
-    if let queue {
-      let scale = configureScale(size)
-      let output = scale?.target ?? size
-      if panel.drawableSize != output { panel.drawableSize = output }
-      guard let cmd = queue.makeCommandBuffer(), let surface = panel.nextDrawable() else { return }
-      let dst = scale?.input ?? surface.texture
-      if let pixel, decoder?.encode(pixel, dst, cmd, picture) == true {
-        path = "Metal NV12"
-      } else {
-        guard let frame = image ?? pixel.map({ CIImage(cvPixelBuffer: $0) }) else { return }
-        path = picture.mode == .direct ? "Core Image" : "Core Image · picture filters unavailable"
-        let input = frame
-        ci.render(input, to: dst, commandBuffer: cmd, bounds: frame.extent, colorSpace: space)
-      }
-      if let scale, !scale.encode(cmd, to: surface.texture) {
-        scaleError = "Scaling off · MetalFX output failed"
-        fx = nil
-        return
-      }
-      let metrics = self.metrics
-      surface.addPresentedHandler { drawable in
-        if drawable.presentedTime > 0 { metrics.presented() }
-      }
-      cmd.addCompletedHandler { [weak self] buffer in
-        if buffer.status == .error {
-          let reason = buffer.error?.localizedDescription ?? "GPU error"
-          DispatchQueue.main.async {
-            guard let self, self.metrics === metrics else { return }
-            if let scale, self.fx === scale {
-              self.scaleError = "Scaling off · MetalFX failed · " + reason
-              self.fx = nil
-            } else if scale == nil {
-              self.scaleError = "GPU error · " + reason
-            }
-          }
-          return
-        }
-        metrics.completed(milliseconds: (buffer.gpuEndTime - buffer.gpuStartTime) * 1000)
-      }
-      cmd.present(surface)
-      cmd.commit()
+    let scale = configureScale(size)
+    let output = scale?.target ?? size
+    if panel.drawableSize != output { panel.drawableSize = output }
+    guard let cmd = queue.makeCommandBuffer(), let surface = panel.nextDrawable() else { return }
+    let dst = scale?.input ?? surface.texture
+    if decoder?.encode(pixel, dst, cmd, picture) == true {
+      path = "Metal NV12"
     } else {
-      guard let frame = image, let image = ci.createCGImage(frame, from: frame.extent) else {
+      let frame = CIImage(cvPixelBuffer: pixel)
+      path = picture.mode == .direct ? "Core Image" : "Core Image · picture filters unavailable"
+      ci.render(frame, to: dst, commandBuffer: cmd, bounds: frame.extent, colorSpace: space)
+    }
+    if let scale, !scale.encode(cmd, to: surface.texture) {
+      scaleError = "Scaling off · MetalFX output failed"
+      fx = nil
+      return
+    }
+    let metrics = self.metrics
+    surface.addPresentedHandler { drawable in
+      if drawable.presentedTime > 0 { metrics.presented() }
+    }
+    cmd.addCompletedHandler { [weak self] buffer in
+      if buffer.status == .error {
+        let reason = buffer.error?.localizedDescription ?? "GPU error"
+        DispatchQueue.main.async {
+          guard let self, self.metrics === metrics else { return }
+          if let scale, self.fx === scale {
+            self.scaleError = "Scaling off · MetalFX failed · " + reason
+            self.fx = nil
+          } else if scale == nil {
+            self.scaleError = "GPU error · " + reason
+          }
+        }
         return
       }
-      layer?.contents = image
+      metrics.completed(milliseconds: (buffer.gpuEndTime - buffer.gpuStartTime) * 1000)
     }
+    cmd.present(surface)
+    cmd.commit()
     shown += 1
   }
 }
